@@ -425,3 +425,16 @@
     min-width: 140px;
   }
 }
+
+/* XOLOLO 2026-11-29 — numeración editorial reemplaza los emojis. */
+.capNumber {
+  display: inline-block;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.14em;
+  color: #1f8f52;
+  background: #e8f5ec;
+  padding: 4px 10px;
+  border-radius: 999px;
+  margin-bottom: 10px;
+}

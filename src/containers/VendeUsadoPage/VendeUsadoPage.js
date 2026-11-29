@@ -19,42 +19,53 @@ import css from './VendeUsadoPage.module.css';
 const WHY_XOLOLO = [
   {
     key: 'escrow',
-    emoji: '🔒',
     title: 'Pago protegido real (escrow)',
     body:
       'El dinero del comprador queda retenido en custodia por Xololo hasta que confirma que recibió lo acordado. Tú ya no te preocupas por "me pagaron con una captura falsa" ni por depósitos que se reversan. El comprador tampoco se preocupa por mandarle dinero a un desconocido.',
   },
   {
     key: 'identidad',
-    emoji: '🪪',
     title: 'Identidad validada de ambos lados',
     body:
       'Xololo verifica la identidad de los Negocios. Cuando vendas como particular ocasional, también quedas registrado para que el buyer sepa con quién trata — nada de perfiles anónimos de dos días de antigüedad.',
   },
   {
-    key: 'envios',
-    emoji: '📦',
-    title: 'Envíos con seguro hasta $100,000 MXN',
+    key: 'comision',
+    // XOLOLO 2026-11-29 — LOCKED: comisiones Segunda Mano SM escalonado
+    // por PRECIO DEL ARTÍCULO (NO por volumen acumulado). Confirmado
+    // 2026-11-29 por earias con dos correcciones:
+    //   - Ventas menores a $50,000: 6%
+    //   - Ventas de $50,000 a $100,000: 4%
+    //   - Ventas superiores a $100,000: 2%
+    // El esquema BAJA con el valor del artículo — premia vender
+    // productos caros en Xololo. "Desde 2%" es el argumento gancho
+    // (ventas chicas pagan 6%, el tramo más alto).
+    //
+    // LEGAL: NO mencionar nombres de marketplaces competidores
+    // (Mercado Libre, Amazon, eBay, etc.) en comparativas directas —
+    // riesgo de disputa por publicidad comparativa. Usar frases
+    // genéricas: "otras plataformas", "marketplaces conocidos".
+    //
+    // NO tocar estos números sin confirmar con backend
+    // (server/api-util/casualCommission + memoria comisiones-segunda-mano).
+    title: 'Comisiones mucho más bajas que otros Marketplaces',
     body:
-      'Los envíos por paquetería contratados desde Xololo incluyen SOS Protección de Skydropx. Si se pierde o se daña, hay un reclamo real y una recuperación — no la ruleta del "te vas a arriesgar".',
+      'Esquema escalonado por precio del artículo: 6% en ventas menores a $50,000 MXN, 4% entre $50,000 y $100,000, y solo 2% en ventas superiores a $100,000. En otras plataformas populares, al sumar comisión + cargos por publicación, destacados y cobro, lo que acabas pagando llega hasta el 38% del precio de venta. Con Xololo te quedas con una parte MUCHO mayor de cada venta.',
   },
   {
     key: 'fiscal',
-    emoji: '🧾',
     title: 'Sin complicaciones fiscales si vendes ocasional',
     body:
       'Como vendedor particular ocasional (casual_reseller) el bien que vendes no causa IVA ni retención ISR por Art. 9 fracc IV LIVA, y Xololo no te pide suscripción. Vendes lo que no usas y listo — sin facturas, sin trámites.',
   },
   {
     key: 'disputas',
-    emoji: '⚖️',
     title: 'Disputas mediadas por el equipo Xololo',
     body:
       'Si algo sale mal, no te quedas peleando solo con un desconocido en Messenger. El equipo de Xololo media la disputa con reglas claras: revisamos evidencia, fotos, mensajes y decidimos. Nadie se queda sin respaldo.',
   },
   {
     key: 'descubrimiento',
-    emoji: '🔎',
     title: 'Tu anuncio sí lo ve la gente que busca eso',
     body:
       'En Xololo tu artículo aparece en búsquedas filtradas por categoría, condición ("Segunda mano"), precio y ubicación. No se pierde en un feed infinito como pasa en los grupos.',
@@ -63,33 +74,42 @@ const WHY_XOLOLO = [
 
 const COMPARISON = [
   {
-    where: 'Grupos de FB / WhatsApp',
-    xololo: '✓ Xololo',
     rows: [
       {
+        label: 'Comisión por venta',
+        groups: '0% — pero sin protección de ningún tipo',
+        marketplaces: 'Comisión + cargos por publicación, destacados y cobro — en la práctica puede llegar hasta 38% del precio final.',
+        xololo: 'Desde 2% + IVA. Escalonada por precio del artículo: 6% en ventas <$50K, 4% entre $50K–$100K, 2% en ventas >$100K.',
+      },
+      {
         label: 'Pago protegido (escrow)',
-        them: '✗ Confías en una captura o te pagan en persona',
-        us: '✓ Dinero retenido hasta que confirmes recepción',
+        groups: 'Confías en una captura o te pagan en persona',
+        marketplaces: 'Sí, pero con sus reglas y tiempos',
+        xololo: 'Dinero retenido hasta que confirmes recepción',
       },
       {
         label: 'Identidad del comprador',
-        them: '✗ Anónimo o perfil nuevo',
-        us: '✓ Cuenta validada en Xololo',
-      },
-      {
-        label: 'Seguro de envío',
-        them: '✗ Te la juegas con la paquetería',
-        us: '✓ Cobertura hasta $100,000 MXN',
+        groups: 'Anónimo o perfil nuevo',
+        marketplaces: 'Cuenta validada',
+        xololo: 'Cuenta validada y rating público',
       },
       {
         label: 'Si hay fraude o problema',
-        them: '✗ Tú solo contra el estafador',
-        us: '✓ Disputa mediada por Xololo',
+        groups: 'Tú solo contra el estafador',
+        marketplaces: 'Formulario + espera + decisión opaca',
+        xololo: 'Equipo humano Xololo media con reglas claras',
+      },
+      {
+        label: 'Suscripción como vendedor particular',
+        groups: 'No aplica',
+        marketplaces: 'Comisión alta sin alternativa',
+        xololo: 'Gratis para ocasional — sin cuota mensual',
       },
       {
         label: 'Descubrimiento',
-        them: '✗ Repost cada 3 días o nadie te ve',
-        us: '✓ Filtros por categoría, precio, ubicación',
+        groups: 'Repost cada 3 días o nadie te ve',
+        marketplaces: 'Compites con miles de vendedores idénticos',
+        xololo: 'Filtros por categoría, precio, ubicación, comunidad',
       },
     ],
   },
@@ -170,10 +190,10 @@ const VendeUsadoPage = () => {
             contra un desconocido. Xololo pone una plataforma real detrás de cada venta.
           </p>
           <div className={css.benefitsGrid}>
-            {WHY_XOLOLO.map(b => (
+            {WHY_XOLOLO.map((b, i) => (
               <div key={b.key} className={css.benefit}>
-                <span className={css.benefitIcon} aria-hidden="true">
-                  {b.emoji}
+                <span className={css.capNumber} aria-hidden="true">
+                  {String(i + 1).padStart(2, '0')}
                 </span>
                 <h3 className={css.benefitTitle}>{b.title}</h3>
                 <p className={css.benefitBody}>{b.body}</p>
@@ -184,23 +204,28 @@ const VendeUsadoPage = () => {
 
         {/* Comparativa */}
         <section className={css.sectionAlt}>
-          <h2 className={css.sectionTitle}>Xololo vs apps de reventa improvisadas</h2>
-          {COMPARISON.map(c => (
-            <div key={c.where} className={css.compareTableWrap}>
+          <h2 className={css.sectionTitle}>Xololo vs. las demás opciones</h2>
+          <p className={css.sectionLead}>
+            Lo que vas a ganar o perder según dónde vendas lo que ya no usas.
+          </p>
+          {COMPARISON.map((c, i) => (
+            <div key={i} className={css.compareTableWrap}>
               <table className={css.compareTable}>
                 <thead>
                   <tr>
                     <th className={css.compareLabelCol}>Qué pasa cuando…</th>
-                    <th className={css.compareThemCol}>{c.where}</th>
-                    <th className={css.compareUsCol}>{c.xololo}</th>
+                    <th className={css.compareThemCol}>Grupos FB / WhatsApp</th>
+                    <th className={css.compareThemCol}>Otros Marketplaces</th>
+                    <th className={css.compareUsCol}>Xololo</th>
                   </tr>
                 </thead>
                 <tbody>
                   {c.rows.map(r => (
                     <tr key={r.label}>
                       <td className={css.compareLabel}>{r.label}</td>
-                      <td className={css.compareThem}>{r.them}</td>
-                      <td className={css.compareUs}>{r.us}</td>
+                      <td className={css.compareThem}>{r.groups}</td>
+                      <td className={css.compareThem}>{r.marketplaces}</td>
+                      <td className={css.compareUs}>{r.xololo}</td>
                     </tr>
                   ))}
                 </tbody>
@@ -239,8 +264,9 @@ const VendeUsadoPage = () => {
               paisaje. Verificamos cuenta antes de permitir publicar.
             </li>
             <li>
-              <strong>Envíos con seguro hasta $100,000 MXN</strong> cuando eligen paquetería
-              Xololo. Si el paquete se pierde o se daña, hay cobertura real.
+              <strong>Disputa mediada por el equipo Xololo.</strong> Si algo no sale como
+              acordaste, revisamos evidencia (fotos, mensajes, tracking) y decidimos con
+              criterio humano — no te deja un bot.
             </li>
             <li>
               <strong>Ratings públicos del vendedor</strong> — ves cuántas ventas lleva, cuántas
