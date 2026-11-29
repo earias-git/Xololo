@@ -133,7 +133,13 @@ const VerifiedBand = props => {
               </div>
               {/* CTA del vendedor: separado para que no compita visualmente
                   con los 3 filtros de arriba. */}
-              <a className={css.ctaPrimary} href="/p/verified#seller">
+              {/* XOLOLO 2026-11-29 — LOCKED: /verified (NO /p/verified).
+                  La ruta real es VerifiedPage registrada en
+                  routeConfiguration.js como path '/verified'. '/p/*' es
+                  el CMS hosteado de Sharetribe y no tiene esta página
+                  → 404. Smoke test en
+                  landing-band-ctas.smoke.test.js guarda contra regresión. */}
+              <a className={css.ctaPrimary} href="/verified#seller">
                 Quiero el sello Verified
                 <span aria-hidden="true"> →</span>
               </a>

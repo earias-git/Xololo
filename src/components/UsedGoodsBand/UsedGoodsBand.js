@@ -153,7 +153,12 @@ const UsedGoodsBand = props => {
               {cta.label}
               <span aria-hidden="true"> →</span>
             </a>
-            <a className={css.ctaSecondary} href="/p/como-vender-segunda-mano">
+            {/* XOLOLO 2026-11-29 — LOCKED: /planes (NO /p/como-vender-segunda-mano).
+                '/p/*' es el CMS hosteado de Sharetribe y ese slug no existe
+                → 404. /planes es la ruta real que explica el tipo "Segunda
+                mano / casual_reseller" y cómo funciona vender. Smoke test
+                en landing-band-ctas.smoke.test.js guarda contra regresión. */}
+            <a className={css.ctaSecondary} href="/planes">
               Cómo funciona
             </a>
           </div>
