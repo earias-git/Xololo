@@ -48,6 +48,9 @@ const ALLOWED_PATHS = new Set([
   '/signup',
   '/login',
   '/cotizar-envio',
+  // XOLOLO 2026-11-29 — páginas explicativas dedicadas de bands.
+  '/xololear',
+  '/vende-usado',
 ]);
 
 const isAllowed = href => {

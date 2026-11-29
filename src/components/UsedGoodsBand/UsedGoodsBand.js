@@ -153,12 +153,13 @@ const UsedGoodsBand = props => {
               {cta.label}
               <span aria-hidden="true"> →</span>
             </a>
-            {/* XOLOLO 2026-11-29 — LOCKED: /planes (NO /p/como-vender-segunda-mano).
-                '/p/*' es el CMS hosteado de Sharetribe y ese slug no existe
-                → 404. /planes es la ruta real que explica el tipo "Segunda
-                mano / casual_reseller" y cómo funciona vender. Smoke test
-                en landing-band-ctas.smoke.test.js guarda contra regresión. */}
-            <a className={css.ctaSecondary} href="/planes">
+            {/* XOLOLO 2026-11-29 — LOCKED: /vende-usado (NO /p/*).
+                '/p/*' es el CMS hosteado de Sharetribe y no existe
+                → 404. /vende-usado es la página explicativa dedicada
+                (VendeUsadoPage) que argumenta la ventaja del escrow
+                + identidad vs grupos de FB/WhatsApp. Smoke test en
+                landingBandCtas.smoke.test.js guarda contra regresión. */}
+            <a className={css.ctaSecondary} href="/vende-usado">
               Cómo funciona
             </a>
           </div>

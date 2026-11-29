@@ -69,13 +69,13 @@ const XololearBand = props => {
               {cta.label}
               <span aria-hidden="true"> →</span>
             </a>
-            {/* XOLOLO 2026-11-29 — LOCKED: /planes (NO /p/como-funciona).
-                '/p/*' es el CMS hosteado de Sharetribe y 'como-funciona'
-                no existe ahí → 404. /planes es la ruta real registrada
-                en routeConfiguration.js, explica los tipos de seller y
-                cómo funciona Xololear. Smoke test en
-                landing-band-ctas.smoke.test.js guarda contra regresión. */}
-            <a className={css.ctaSecondary} href="/planes">
+            {/* XOLOLO 2026-11-29 — LOCKED: /xololear (NO /p/como-funciona).
+                '/p/*' es el CMS hosteado de Sharetribe y no existe
+                → 404. /xololear es la página explicativa dedicada
+                (XololearPage), registrada en routeConfiguration.js.
+                Smoke test en landingBandCtas.smoke.test.js guarda
+                contra regresión. */}
+            <a className={css.ctaSecondary} href="/xololear">
               Cómo funciona
             </a>
           </div>

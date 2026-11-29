@@ -36,6 +36,11 @@ const NosotrosPage = loadable(() => import(/* webpackChunkName: "NosotrosPage" *
 // componente — el type se infiere del prefijo URL.
 const CommunityLandingPage = loadable(() => import(/* webpackChunkName: "CommunityLandingPage" */ '../containers/CommunityLandingPage/CommunityLandingPage'));
 const PlanesPage = loadable(() => import(/* webpackChunkName: "PlanesPage" */ '../containers/PlanesPage/PlanesPage'));
+// XOLOLO 2026-11-29 — páginas explicativas públicas /xololear y
+// /vende-usado. Reemplazan los CTAs "Cómo funciona" de los bands del
+// landing que antes iban a /p/* (CMS Sharetribe) y daban 404.
+const XololearPage = loadable(() => import(/* webpackChunkName: "XololearPage" */ '../containers/XololearPage/XololearPage'));
+const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
 const ManageListingsPage = loadable(() => import(/* webpackChunkName: "ManageListingsPage" */ '../containers/ManageListingsPage/ManageListingsPage'));
@@ -155,6 +160,22 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/planes',
       name: 'PlanesPage',
       component: PlanesPage,
+    },
+    // XOLOLO 2026-11-29 — páginas explicativas públicas. /xololear
+    // explica la herramienta de viralización + sync META + diseños.
+    // /vende-usado explica por qué Xololo es mejor que un grupo de
+    // FB para vender artículos usados (pago protegido, identidad,
+    // envíos con seguro). Reemplazan los CTAs "Cómo funciona" que
+    // antes iban a /p/* (CMS hosted → 404).
+    {
+      path: '/xololear',
+      name: 'XololearPage',
+      component: XololearPage,
+    },
+    {
+      path: '/vende-usado',
+      name: 'VendeUsadoPage',
+      component: VendeUsadoPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint
