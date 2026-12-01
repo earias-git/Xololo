@@ -58,7 +58,7 @@ const canDeferStripeLibrary = (initialPathname, routeConfiguration) => {
  */
 export const IncludeScripts = props => {
   const { marketplaceRootURL: rootURL, maps, analytics, stripe } = props?.config || {};
-  const { googleAnalyticsId, plausibleDomains } = analytics;
+  const { googleAnalyticsId, googleTagManagerId, plausibleDomains } = analytics;
 
   const routeConfiguration = useRouteConfiguration();
   // Note: Affects Mapbox only. Google Maps initialization is not yet ready to support asynchronous loading.
@@ -166,6 +166,31 @@ export const IncludeScripts = props => {
       gtag('config', googleAnalyticsId, {
         cookie_flags: 'SameSite=None;Secure',
       });
+    }
+  }
+
+  // XOLOLO 2026-12-01 — Google Tag Manager. Si hay un contenedor
+  // configurado (ID formato GTM-XXXXXXX), inyectamos el snippet
+  // async en <head>. El fallback <noscript> se inyecta directo
+  // en <body> desde src/app.js (ServerApp + ClientApp) porque el
+  // Helmet no acepta hijos en body.
+  //
+  // Usar GTM como "contenedor de píxeles" nos deja agregar GA4,
+  // Facebook Pixel, TikTok Pixel, etc., sin deploy — se configuran
+  // dentro del contenedor GTM.
+  const hasGtmId = typeof googleTagManagerId === 'string' && googleTagManagerId.startsWith('GTM-');
+  if (hasGtmId) {
+    analyticsLibraries.push(
+      <script
+        key="gtm.js"
+        async
+        src={`https://www.googletagmanager.com/gtm.js?id=${googleTagManagerId}`}
+        crossOrigin="anonymous"
+      ></script>
+    );
+    if (typeof window !== 'undefined') {
+      window.dataLayer = window.dataLayer || [];
+      window.dataLayer.push({ 'gtm.start': new Date().getTime(), event: 'gtm.js' });
     }
   }
 

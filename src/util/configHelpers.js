@@ -159,6 +159,12 @@ const mergeAnalyticsConfig = (hostedAnalyticsConfig, defaultAnalyticsConfig) => 
   const googleAnalyticsId =
     enabled && measurementId ? measurementId : defaultAnalyticsConfig.googleAnalyticsId;
 
+  // XOLOLO 2026-12-01 — Google Tag Manager container ID. Viene de la
+  // env var REACT_APP_GTM_ID (default) y/o del hosted config. El hosted
+  // config no tiene un slot nativo para GTM, así que de momento solo
+  // caemos a la env var. El snippet se inyecta en includeScripts.js.
+  const googleTagManagerId = defaultAnalyticsConfig.googleTagManagerId;
+
   // With Plausible, we merge hosted analytics and default (built-in) analytics if any (Plausible supports multiple domains)
   // Hosted format is: "plausible": { "enabled": true, "domain": "example.com" }
   const plausibleHostedConfig = hostedAnalyticsConfig?.plausible || {};
@@ -170,7 +176,7 @@ const mergeAnalyticsConfig = (hostedAnalyticsConfig, defaultAnalyticsConfig) => 
   const plausibleDomains = joinStrings(plausibleDomainsHosted, plausibleDomainsDefault);
   const plausibleDomainsMaybe = plausibleDomains ? { plausibleDomains } : {};
 
-  return { googleAnalyticsId, ...plausibleDomainsMaybe };
+  return { googleAnalyticsId, googleTagManagerId, ...plausibleDomainsMaybe };
 };
 
 ////////////////////
