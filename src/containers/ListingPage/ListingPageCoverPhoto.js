@@ -59,6 +59,8 @@ import SectionEventAttendeesMaybe from './SectionEventAttendeesMaybe';
 import SectionMapMaybe from './SectionMapMaybe';
 import CustomListingFields from './CustomListingFields';
 import SectionXololoAttributes from './SectionXololoAttributes';
+// XOLOLO 2026-12-02 — ADR-008 PR 2: tabla de descuentos por volumen.
+import SectionPricingTiers from './SectionPricingTiers';
 import Notifications from './Notifications/Notifications';
 import ListingPageAccessWrapper from './ListingPageAccessWrapper';
 import VariantSelector from './VariantSelector';
@@ -414,6 +416,11 @@ export const ListingPageComponent = props => {
                   onChange={setVariantSelection}
                 />
               ) : null}
+              {/* XOLOLO 2026-12-02 — ADR-008 PR 2: tabla de tiers del buyer. */}
+              <SectionPricingTiers
+                pricingTiers={currentListing?.attributes?.publicData?.pricingTiers}
+                basePrice={currentListing?.attributes?.price}
+              />
               <OrderPanel
                 className={css.orderPanel}
                 listing={listingForOrderPanel}

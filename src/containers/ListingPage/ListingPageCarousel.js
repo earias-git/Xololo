@@ -60,6 +60,8 @@ import SectionEventAttendeesMaybe from './SectionEventAttendeesMaybe';
 import SectionGallery from './SectionGallery';
 import CustomListingFields from './CustomListingFields';
 import SectionXololoAttributes from './SectionXololoAttributes';
+// XOLOLO 2026-12-02 — ADR-008 PR 2: tabla de descuentos por volumen.
+import SectionPricingTiers from './SectionPricingTiers';
 import ListingPageAccessWrapper from './ListingPageAccessWrapper';
 import VariantSelector from './VariantSelector';
 import {
@@ -470,6 +472,15 @@ export const ListingPageComponent = props => {
                   onChange={setVariantSelection}
                 />
               ) : null}
+              {/* XOLOLO 2026-12-02 — ADR-008 PR 2: tabla de descuentos por
+                  volumen. Solo se muestra cuando el master listing tiene
+                  publicData.pricingTiers.enabled. Lee desde el master
+                  para que un sibling de variante vea los mismos tiers.
+                  ADR-003/004: siblings heredan vía pull, NO se replica. */}
+              <SectionPricingTiers
+                pricingTiers={currentListing?.attributes?.publicData?.pricingTiers}
+                basePrice={currentListing?.attributes?.price}
+              />
               <OrderPanel
                 className={classNames(css.productOrderPanel, {
                   [css.imagesEnabled]: showListingImage,

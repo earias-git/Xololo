@@ -1,0 +1,119 @@
+/* XOLOLO 2026-12-02 — ADR-008 wizard de tiers.
+   Estilo mobile-first con baseline 6/8px.                             */
+
+.root {
+  margin-top: 24px;
+  padding: 16px;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 8px;
+  background: var(--colorWhite);
+}
+
+@media (--viewportMedium) {
+  .root {
+    margin-top: 32px;
+    padding: 24px;
+  }
+}
+
+.sectionTitle {
+  margin: 0 0 6px 0;
+  font-size: 18px;
+  font-weight: 600;
+  color: var(--colorBlack);
+}
+
+.sectionHelp {
+  margin: 0 0 18px 0;
+  font-size: 14px;
+  color: var(--colorGrey500);
+  line-height: 1.4;
+}
+
+.tierBlock {
+  padding: 12px;
+  margin-bottom: 12px;
+  border-radius: 6px;
+  border: 1px solid var(--colorGrey100);
+  background: var(--colorGrey50);
+  transition: border-color 150ms ease;
+}
+
+.tierBlock:last-child {
+  margin-bottom: 0;
+}
+
+.tierBlockActive {
+  border-color: var(--marketplaceColor);
+  background: var(--colorWhite);
+}
+
+.tierQuestion {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--colorBlack);
+  margin-bottom: 8px;
+}
+
+.tierRadios {
+  display: flex;
+  gap: 18px;
+  margin-bottom: 12px;
+}
+
+.radioOption {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 14px;
+  color: var(--colorBlack);
+  cursor: pointer;
+}
+
+.radioOption input {
+  cursor: pointer;
+}
+
+.tierInputs {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  padding-top: 8px;
+  border-top: 1px dashed var(--colorGrey100);
+}
+
+.tierInputRow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+  font-size: 14px;
+  color: var(--colorBlack);
+}
+
+.tierNumberInput {
+  width: 90px;
+  margin: 0;
+}
+
+.tierNumberInput input {
+  padding: 6px 10px;
+  font-size: 14px;
+  text-align: right;
+}
+
+.tierPreview {
+  margin-left: 8px;
+  padding: 2px 8px;
+  border-radius: 4px;
+  background: var(--marketplaceColorLight, var(--colorGrey50));
+  color: var(--marketplaceColor);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.tierError {
+  margin: 4px 0 0 0;
+  font-size: 13px;
+  color: var(--colorFail);
+}

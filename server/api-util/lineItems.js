@@ -20,6 +20,12 @@ const {
   METHOD_FREIGHT,
   getShippingMethodsFromListing,
 } = require('./xololoShippingMethods');
+// XOLOLO 2026-12-02 — ADR-008: motor server para recalcular unitPrice
+// según publicData.pricingTiers + qty. Fuente de verdad — nunca
+// confiamos en el precio enviado por el cliente.
+const {
+  resolveListingEffectiveUnitPriceSubunits,
+} = require('./pricingTiersRuntime');
 const { types } = require('sharetribe-flex-sdk');
 const { Money } = types;
 
@@ -338,6 +344,11 @@ const getDateRangeQuantityAndLineItems = (orderData, code) => {
 // server/api-util/xololoFees.js (hardcoded, auditable en código) — no
 // depende de que Console esté configurado correctamente. Ver ese
 // archivo para el detalle de a.1/a.2/a.3 del modelo de negocio.
+// XOLOLO 2026-12-02 — ADR-008: helper usado dentro de transactionLineItems
+// para decidir si una qty puede caer en un tier (entero positivo >= 2).
+const isPositiveTierQuantity = q =>
+  Number.isInteger(q) && q >= 2;
+
 exports.transactionLineItems = (
   listing,
   orderData,
@@ -434,9 +445,31 @@ exports.transactionLineItems = (
    * By default OrderBreakdown prints line items inside LineItemUnknownItemsMaybe if the lineItem code is not recognized. */
 
   const quantityOrSeats = !!units && !!seats ? { units, seats } : { quantity };
+
+  // XOLOLO 2026-12-02 — ADR-008: recalcular unitPrice del order primario
+  // cuando el listing tiene publicData.pricingTiers y la qty alcanza un
+  // tier. Aplica SOLO para unitType='item' (productos) y cuando NO hay
+  // price variant / offer en curso (esos tienen su propio precio).
+  //
+  // Fallback seguro: si pricingTiers no existe/malformado, retorna
+  // listing.attributes.price.amount idéntico al flujo anterior. Flag
+  // de UI OFF en PR 1 garantiza que ningún listing en producción tenga
+  // tiers aún, por lo tanto este bloque es no-op hasta PR 3 del ADR.
+  const applyTiersToPrimary =
+    unitType === 'item' &&
+    !isNegotiationUnitType &&
+    !(isBookable && priceVariationsEnabled && isPriceInSubunitsValid) &&
+    isPositiveTierQuantity(quantity);
+  const primaryUnitPrice = applyTiersToPrimary
+    ? new Money(
+        resolveListingEffectiveUnitPriceSubunits(listing, quantity),
+        unitPrice.currency
+      )
+    : unitPrice;
+
   const order = {
     code,
-    unitPrice,
+    unitPrice: primaryUnitPrice,
     ...quantityOrSeats,
     includeFor: ['customer', 'provider'],
   };
@@ -454,12 +487,22 @@ exports.transactionLineItems = (
         )
       : [];
 
-  const additionalOrderLineItems = additionalCartItems.map(({ listing: l, quantity: q }) => ({
-    code: 'line-item/item',
-    unitPrice: l.attributes.price,
-    quantity: q,
-    includeFor: ['customer', 'provider'],
-  }));
+  // XOLOLO 2026-12-02 — ADR-008: cada item adicional del carrito
+  // también recalcula su unitPrice según sus propios tiers + su qty.
+  // Los tiers del item adicional viven en SU listing, no en el primario.
+  const additionalOrderLineItems = additionalCartItems.map(({ listing: l, quantity: q }) => {
+    const effSub = resolveListingEffectiveUnitPriceSubunits(l, q);
+    const curr = l.attributes.price.currency;
+    const effectiveUnitPrice = isPositiveTierQuantity(q)
+      ? new Money(effSub, curr)
+      : l.attributes.price;
+    return {
+      code: 'line-item/item',
+      unitPrice: effectiveUnitPrice,
+      quantity: q,
+      includeFor: ['customer', 'provider'],
+    };
+  });
 
   // Para calcular comisiones sobre el AGREGADO de todos los productos del
   // carrito (primary + extras), construimos un pseudo-order con el total

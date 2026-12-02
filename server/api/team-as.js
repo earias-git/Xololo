@@ -330,6 +330,22 @@ const updateListing = async (req, res) => {
     return res.status(400).json({ error: 'patch_required' });
   }
 
+  // XOLOLO 2026-12-02 — ADR-008: validación server-side de pricingTiers.
+  // Solo se ejecuta cuando el patch toca publicData.pricingTiers. Si el
+  // patch no la incluye, extractPricingTiersFromPatch retorna undefined
+  // y el flujo existente sigue igual (cero regresión).
+  const {
+    validatePricingTiers,
+    extractPricingTiersFromPatch,
+  } = require('../api-util/pricingTiersValidator');
+  const patchTiers = extractPricingTiersFromPatch(patch);
+  if (patchTiers !== undefined) {
+    const tierErrors = validatePricingTiers(patchTiers);
+    if (tierErrors.length > 0) {
+      return res.status(400).json({ error: 'pricing_tiers_invalid', details: tierErrors });
+    }
+  }
+
   try {
     const guard = await ensureListingBelongsToAdmin(isdk, listingId, req.actingAs.adminId);
     if (guard) return res.status(guard.status).json(guard.body);

@@ -26,6 +26,11 @@ import {
   getInitialValuesForStartTimeInterval,
   handleSubmitValuesForStartTimeInterval,
 } from './StartTimeInverval';
+// XOLOLO 2026-12-02 — ADR-008: fold de precios escalonados.
+import {
+  getInitialValuesForPricingTiers,
+  handleSubmitValuesForPricingTiers,
+} from './PricingTiersSection';
 import css from './EditListingPricingPanel.module.css';
 
 const { Money } = sdkTypes;
@@ -69,6 +74,10 @@ const getInitialValues = props => {
   // XOLOLO: nivel de estado del artículo usado.
   const usedConditionInitial = usedCondition ? { usedCondition } : {};
 
+  // XOLOLO 2026-12-02 — ADR-008: hidratar campos del wizard de precios
+  // escalonados desde publicData.pricingTiers del master.
+  const pricingTiersInitial = getInitialValuesForPricingTiers(listing);
+
   return unitType === FIXED || isPriceVariationsInUse
     ? {
         ...getInitialValuesForPriceVariants(props, isPriceVariationsInUse),
@@ -76,12 +85,14 @@ const getInitialValues = props => {
         ...taxClassificationInitial,
         ...conditionInitial,
         ...usedConditionInitial,
+        ...pricingTiersInitial,
       }
     : {
         price: listing?.attributes?.price,
         ...taxClassificationInitial,
         ...conditionInitial,
         ...usedConditionInitial,
+        ...pricingTiersInitial,
       };
 };
 
@@ -338,6 +349,28 @@ const EditListingPricingPanel = props => {
                 usedCondition: usedConditionValue,
               },
             };
+
+            // XOLOLO 2026-12-02 — ADR-008: fold pricing tiers del wizard
+            // en publicData.pricingTiers. Solo persiste cuando hay tiers
+            // habilitados y válidos. Si antes había y ahora no → null.
+            // Si nunca hubo → no se agrega la key. Server-side valida de
+            // nuevo antes de aceptar el update.
+            const basePriceSubUnits =
+              price instanceof Money ? price.amount : 0;
+            const pricingTiersUpdate = handleSubmitValuesForPricingTiers(
+              values,
+              listing,
+              basePriceSubUnits
+            );
+            if (Object.prototype.hasOwnProperty.call(pricingTiersUpdate, 'pricingTiers')) {
+              updateValues = {
+                ...updateValues,
+                publicData: {
+                  ...(updateValues.publicData || {}),
+                  pricingTiers: pricingTiersUpdate.pricingTiers,
+                },
+              };
+            }
 
             // Save the initialValues to state
             // Otherwise, re-rendering would overwrite the values during XHR call.

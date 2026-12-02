@@ -36,6 +36,10 @@ import {
 
 import BookingPriceVariants from './BookingPriceVariants';
 import StartTimeInterval from './StartTimeInverval';
+// XOLOLO 2026-12-02 — ADR-008: wizard de precios escalonados.
+// Montado detrás de feature flag pricingTiersEnabledCategories.
+import { useConfiguration } from '../../../../context/configurationContext';
+import PricingTiersSection from './PricingTiersSection';
 
 // Import modules from this directory
 import css from './EditListingPricingForm.module.css';
@@ -166,6 +170,25 @@ export const EditListingPricingForm = props => (
       const isBookingPriceVariationsInUse = isBooking && isPriceVariationsInUse;
       const isUsingPriceVariants = isFixedLengthBooking || isBookingPriceVariationsInUse;
 
+      // XOLOLO 2026-12-02 — ADR-008: gate del wizard de precios escalonados.
+      // Solo se muestra cuando se cumplen TODAS:
+      //   - sellerMode === 'store' (nunca casual_reseller)
+      //   - categoryId ∈ config.listing.pricingTiersEnabledCategories
+      //     (lista vacía por default → wizard INVISIBLE a todos)
+      //   - No es booking ni price-variants
+      // LOCKED (ADR-008): mover cualquiera de estas condiciones exige ADR update.
+      const config = useConfiguration();
+      const pricingTiersCategories =
+        config?.listing?.pricingTiersEnabledCategories || [];
+      const canShowPricingTiers =
+        !isCasual &&
+        !isBooking &&
+        !isUsingPriceVariants &&
+        !!categoryId &&
+        pricingTiersCategories.includes(categoryId);
+      const basePriceSubUnits =
+        formValues?.price instanceof Money ? formValues.price.amount : 0;
+
       return (
         <Form onSubmit={handleSubmit} className={classes}>
           <ErrorMessages fetchErrors={fetchErrors} />
@@ -199,6 +222,19 @@ export const EditListingPricingForm = props => (
               validate={priceValidators}
             />
           )}
+
+          {/* XOLOLO 2026-12-02 — ADR-008: wizard de precios escalonados
+              (medio-mayoreo / mayoreo). Gate arriba (canShowPricingTiers)
+              asegura que casual_reseller y categorías no habilitadas no
+              vean nada. Con feature flag vacío (default), esta sección
+              es INVISIBLE para todos. */}
+          {canShowPricingTiers ? (
+            <PricingTiersSection
+              basePriceSubUnits={basePriceSubUnits}
+              marketplaceCurrency={marketplaceCurrency}
+              values={formValues}
+            />
+          ) : null}
 
           {/* XOLOLO: condición del artículo. Sólo tiene sentido para bienes
               — los servicios (booking) nunca se publican como 'nuevo' o

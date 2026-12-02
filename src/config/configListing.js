@@ -434,3 +434,10 @@ export const listingTypes = [
 // Read More:
 // https://www.sharetribe.com/docs/how-to/manage-search-schemas-with-flex-cli/#adding-listing-search-schemas
 export const enforceValidListingType = false;
+
+// XOLOLO 2026-12-02 — ADR-008: Precios escalonados por volumen
+// (medio-mayoreo / mayoreo). Feature flag por categoryLevel1.
+// Vacío por default → wizard INVISIBLE a todos los sellers. El PR 3
+// del ADR-008 lo activará para 'sector-verde' tras validar piloto OPF.
+// LOCKED (ADR-008): mover esta lista exige ADR update + smoke test.
+export const pricingTiersEnabledCategories = [];

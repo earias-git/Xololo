@@ -1,0 +1,108 @@
+/* XOLOLO 2026-12-02 — ADR-008 PR 2 tabla de tiers buyer. */
+
+.root {
+  margin: 18px 0;
+  padding: 16px;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 8px;
+  background: var(--colorWhite);
+}
+
+@media (--viewportMedium) {
+  .root {
+    padding: 24px;
+    margin: 24px 0;
+  }
+}
+
+.title {
+  margin: 0 0 12px 0;
+  font-size: 16px;
+  font-weight: 600;
+  color: var(--colorBlack);
+}
+
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.table thead th {
+  text-align: left;
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  color: var(--colorGrey500);
+  padding: 8px 6px;
+  border-bottom: 1px solid var(--colorGrey100);
+}
+
+.table tbody td {
+  padding: 10px 6px;
+  font-size: 14px;
+  color: var(--colorBlack);
+  border-bottom: 1px solid var(--colorGrey50);
+  vertical-align: top;
+}
+
+.table tbody tr:last-child td {
+  border-bottom: none;
+}
+
+.colQty {
+  width: 45%;
+}
+
+.colPrice {
+  width: 35%;
+  white-space: nowrap;
+  font-weight: 600;
+}
+
+.colSavings {
+  width: 20%;
+  white-space: nowrap;
+  text-align: right;
+}
+
+.tierLabel {
+  display: block;
+  font-weight: 600;
+  color: var(--colorBlack);
+}
+
+.tierRange {
+  display: block;
+  font-size: 13px;
+  color: var(--colorGrey500);
+  margin-top: 2px;
+}
+
+.perUnit {
+  display: block;
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--colorGrey500);
+  margin-top: 2px;
+}
+
+.rowDiscount {
+  background: var(--marketplaceColorLight, transparent);
+}
+
+.rowDiscount .colSavings {
+  color: var(--marketplaceColor);
+  font-weight: 600;
+}
+
+.noDiscount {
+  color: var(--colorGrey300);
+}
+
+.footnote {
+  margin: 10px 0 0 0;
+  font-size: 12px;
+  color: var(--colorGrey500);
+  line-height: 1.4;
+}
