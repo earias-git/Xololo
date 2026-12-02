@@ -143,6 +143,9 @@ export const EditListingPricingForm = props => (
         categoryId,
         sellerTaxProfile,
         sellerMode,
+        // XOLOLO 2026-12-02 — ADR-008 PR 3: ids planos de las comunidades
+        // del listing (mirror del profile del seller, ADR-006).
+        listingCommunityIds = [],
       } = formRenderProps;
 
       const isCasual = sellerMode === SELLER_MODES.CASUAL_RESELLER;
@@ -171,21 +174,33 @@ export const EditListingPricingForm = props => (
       const isUsingPriceVariants = isFixedLengthBooking || isBookingPriceVariationsInUse;
 
       // XOLOLO 2026-12-02 — ADR-008: gate del wizard de precios escalonados.
-      // Solo se muestra cuando se cumplen TODAS:
+      // Visible cuando:
       //   - sellerMode === 'store' (nunca casual_reseller)
-      //   - categoryId ∈ config.listing.pricingTiersEnabledCategories
-      //     (lista vacía por default → wizard INVISIBLE a todos)
       //   - No es booking ni price-variants
-      // LOCKED (ADR-008): mover cualquiera de estas condiciones exige ADR update.
+      //   - Y CUALQUIERA de los dos gates pasa:
+      //       (a) seller pertenece a alguna comunidad en
+      //           pricingTiersEnabledCommunities (gate preferido —
+      //           sector verde = OPF)
+      //       (b) categoryLevel1 ∈ pricingTiersEnabledCategories
+      //           (fallback explícito por categoría)
+      // LOCKED (ADR-008 PR 3): mover cualquiera de estas listas exige
+      // ADR update.
       const config = useConfiguration();
       const pricingTiersCategories =
         config?.listing?.pricingTiersEnabledCategories || [];
+      const pricingTiersCommunities =
+        config?.listing?.pricingTiersEnabledCommunities || [];
+      const matchesCommunity =
+        pricingTiersCommunities.length > 0 &&
+        Array.isArray(listingCommunityIds) &&
+        listingCommunityIds.some(cid => pricingTiersCommunities.includes(cid));
+      const matchesCategory =
+        !!categoryId && pricingTiersCategories.includes(categoryId);
       const canShowPricingTiers =
         !isCasual &&
         !isBooking &&
         !isUsingPriceVariants &&
-        !!categoryId &&
-        pricingTiersCategories.includes(categoryId);
+        (matchesCommunity || matchesCategory);
       const basePriceSubUnits =
         formValues?.price instanceof Money ? formValues.price.amount : 0;
 

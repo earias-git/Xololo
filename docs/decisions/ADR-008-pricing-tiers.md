@@ -1,7 +1,7 @@
 # ADR-008 — Precios escalonados por volumen (medio-mayoreo / mayoreo)
 
 **Fecha:** 2026-12-02
-**Estado:** Aceptado (PR 1 entregado, PR 2 entregado, PR 3 pendiente)
+**Estado:** Aceptado (PR 1, PR 2 y PR 3 entregados)
 **Decisor:** earias
 **Contexto previo:** ADR-001..007
 
@@ -152,9 +152,12 @@ checkout, igual que hoy).
    ventas de `store` — tiers solo cambian el precio efectivo, Stripe
    recalcula sobre ese. Motor de comisión de `casual_reseller` queda
    intacto y es inalcanzable desde este flujo.
-7. **Feature flag por categoría.** `pricingTiersEnabledCategories` en
-   `configDefault.js` vacío por default. Expandir sector por sector
-   después de validar piloto OPF.
+7. **Gates de activación.** Dos listas en `configListing.js`:
+   `pricingTiersEnabledCommunities` (gate por comunidad del seller —
+   LOCKED en `['opf']` tras PR 3) y `pricingTiersEnabledCategories`
+   (fallback por categoryLevel1 — vacío por default). Añadir una
+   comunidad o categoría a estas listas exige ADR update + smoke test.
+   Son el ÚNICO punto por el que el wizard se expone.
 
 ## Alcance PR 1 (esta PR)
 
@@ -194,13 +197,35 @@ El selector de qty del OrderPanel ya dispara automáticamente
 `handleFetchLineItems`, así que el breakdown en vivo actualiza su
 precio con el nuevo motor sin cambios adicionales en el form.
 
-## Alcance PR 3 (piloto) — NO esta PR
+## Alcance PR 3 (ENTREGADO 2026-12-02)
 
-- Feature flag ON para categoría `sector-verde` (añadir el id a
-  `config.listing.pricingTiersEnabledCategories`).
-- Dashboard admin: contadores de listings con tiers + órdenes con
-  descuento aplicado.
-- Docs breves para los 3-5 sellers OPF piloto.
+**Cambio de modelo del gate.** Al revisar la taxonomía se confirmó
+que **no existe una categoría "sector-verde"** en `CATEGORY_TREE`
+(src/config/listingAttributes.js). OPF es una **comunidad** sectorial
+(ADR-006), no una categoría. Una nochebuena puede estar catalogada
+como `hogar.jardin` o `alimentos.frescos`, pero el hecho de ser
+"sector verde" viene del seller perteneciendo a OPF.
+
+Por eso el gate del wizard se amplía:
+
+- **Gate preferido — por comunidad.** `pricingTiersEnabledCommunities`
+  en `configListing.js` (arranca con `['opf']`). Se lee desde
+  `publicData.sellerCommunities` del listing (mirror plano del
+  profile del seller mantenido por ADR-006). Independiente de quién
+  edita (admin o colaborador).
+
+- **Gate fallback — por categoría.** `pricingTiersEnabledCategories`
+  sigue existiendo (arranca vacío) por si en el futuro queremos
+  abrir tiers a una categoría completa sin importar la comunidad
+  del seller.
+
+- **OR semántico.** Con que un solo gate pase, el wizard aparece.
+  Casual_reseller, booking y price-variants siguen siendo gates AND
+  (bloqueantes siempre).
+
+Dashboard admin + docs onboarding sellers OPF quedan como follow-ups
+blandos — se pueden entregar cuando el piloto genere las primeras
+órdenes con descuento aplicado.
 
 ## Smoke test — PR 2 (entregado)
 

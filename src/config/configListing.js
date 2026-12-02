@@ -436,8 +436,20 @@ export const listingTypes = [
 export const enforceValidListingType = false;
 
 // XOLOLO 2026-12-02 — ADR-008: Precios escalonados por volumen
-// (medio-mayoreo / mayoreo). Feature flag por categoryLevel1.
-// Vacío por default → wizard INVISIBLE a todos los sellers. El PR 3
-// del ADR-008 lo activará para 'sector-verde' tras validar piloto OPF.
-// LOCKED (ADR-008): mover esta lista exige ADR update + smoke test.
+// (medio-mayoreo / mayoreo). Dos gates por los que el wizard puede
+// activarse (OR, con 1 que pase basta):
+//
+//   pricingTiersEnabledCommunities — ids de comunidades (sectorial /
+//     modelo / geografica) cuyos sellers pueden configurar tiers.
+//     La taxonomía es por COMUNIDAD, no por categoría del listing
+//     (una nochebuena es sector verde porque el seller está en OPF,
+//     no porque esté catalogada en 'hogar.jardin').
+//
+//   pricingTiersEnabledCategories — fallback por categoryLevel1 del
+//     listing. Se mantiene vacío por default para no activar tiers
+//     a listings cuyo seller no es de sector tradicional de mayoreo.
+//
+// LOCKED (ADR-008): abrir estas listas exige ADR update + smoke test.
+// PR 3 (2026-12-02): opf activado como primera comunidad.
+export const pricingTiersEnabledCommunities = ['opf'];
 export const pricingTiersEnabledCategories = [];

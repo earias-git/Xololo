@@ -263,6 +263,15 @@ const EditListingPricingPanel = props => {
           categoryId={listing?.attributes?.publicData?.categoryLevel1}
           sellerTaxProfile={sellerTaxProfile}
           sellerMode={getSellerMode(currentUser)}
+          // XOLOLO 2026-12-02 — ADR-008 PR 3: gate por comunidad.
+          // Leemos el mirror plano del propio listing (sellerCommunities)
+          // que ADR-006 mantiene sincronizado con el profile del admin.
+          // Independiente de quién edita (admin o colaborador).
+          listingCommunityIds={
+            Array.isArray(listing?.attributes?.publicData?.sellerCommunities)
+              ? listing.attributes.publicData.sellerCommunities
+              : []
+          }
           onSubmit={values => {
             const { price } = values;
 
