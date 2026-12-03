@@ -250,6 +250,14 @@ export const CATEGORY_TREE = {
       educacion: 'Educación y tutorías',
       salud: 'Salud (nutrición, psicología)',
       belleza_srv: 'Belleza (estilismo, maquillaje)',
+      // XOLOLO 2026-12-03 PR B — sub-cats verdes para sector OPF.
+      // Los servicios aquí usan el product process (seller fija precio
+      // por sesión/hora, buyer cotiza sin calendario). Si la demanda
+      // lo justifica, migraremos a booking process en el futuro.
+      jardineria: 'Jardinería (mantenimiento, diseño de jardín)',
+      arboricultura: 'Arboricultura (poda, derribo, atención fitosanitaria)',
+      floristeria_srv: 'Floristería (arreglos para eventos, bodas)',
+      cursos_talleres: 'Cursos y talleres',
     },
   },
   wellness: {
