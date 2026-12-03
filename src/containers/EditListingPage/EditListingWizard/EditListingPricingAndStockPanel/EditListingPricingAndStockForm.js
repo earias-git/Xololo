@@ -35,6 +35,14 @@ import {
   NOTICE as USED_CONDITION_NOTICE,
   USED_CONDITION_OPTIONS,
 } from '../../../../util/xololoUsedCondition';
+import { useConfiguration } from '../../../../context/configurationContext';
+
+// Import modules from sibling directories
+// XOLOLO 2026-12-03 — ADR-008: el wizard de precios escalonados vive
+// en la carpeta hermana EditListingPricingPanel; lo importamos para
+// reutilizar. El gate (categoría / comunidad / sellerMode / stock)
+// decide si se renderiza.
+import PricingTiersSection from '../EditListingPricingPanel/PricingTiersSection';
 
 // Import modules from this directory
 import css from './EditListingPricingAndStockForm.module.css';
@@ -161,9 +169,36 @@ export const EditListingPricingAndStockForm = props => (
         isEvent,
         eventCapacity,
         isVariantMaster,
+        listingCommunityIds,
       } = formRenderProps;
 
       const isCasual = sellerMode === SELLER_MODES.CASUAL_RESELLER;
+
+      // XOLOLO 2026-12-03 — ADR-008: gate del wizard de precios escalonados
+      // (medio-mayoreo / mayoreo). Visible cuando:
+      //   - sellerMode === 'store' (nunca casual_reseller)
+      //   - No es evento (boletos no tienen tiers por volumen)
+      //   - No es variant master (los tiers van en el master pero no
+      //     dentro del panel stock del master — se editan en /pricing)
+      //   - Y CUALQUIERA de los dos gates pasa:
+      //       (a) categoryLevel1 ∈ pricingTiersEnabledCategories
+      //       (b) seller en alguna comunidad en pricingTiersEnabledCommunities
+      // LOCKED (ADR-008): mover estas listas exige ADR update.
+      const configApp = useConfiguration();
+      const pricingTiersCategories =
+        configApp?.listing?.pricingTiersEnabledCategories || [];
+      const pricingTiersCommunities =
+        configApp?.listing?.pricingTiersEnabledCommunities || [];
+      const matchesCategoryPT =
+        !!categoryId && pricingTiersCategories.includes(categoryId);
+      const matchesCommunityPT =
+        pricingTiersCommunities.length > 0 &&
+        Array.isArray(listingCommunityIds) &&
+        listingCommunityIds.some(cid => pricingTiersCommunities.includes(cid));
+      const canShowPricingTiers =
+        !isCasual && !isEvent && (matchesCategoryPT || matchesCommunityPT);
+      const basePriceSubUnitsPT =
+        values?.price instanceof Money ? values.price.amount : 0;
       // XOLOLO: para casual, la condición es SIEMPRE 'used' (único modo
       // que puede publicar). Lo forzamos aquí para que la lógica de
       // auto-selección (Art. 9 IV + manifiesto) y el payout funcionen
@@ -225,6 +260,18 @@ export const EditListingPricingAndStockForm = props => (
             currencyConfig={appSettings.getCurrencyFormatting(marketplaceCurrency)}
             validate={priceValidators}
           />
+
+          {/* XOLOLO 2026-12-03 — ADR-008: wizard de precios escalonados
+              (medio-mayoreo / mayoreo). Gate arriba (canShowPricingTiers)
+              asegura que casual, eventos y categorías/comunidades no
+              habilitadas no vean nada. Con flags vacíos es invisible. */}
+          {canShowPricingTiers ? (
+            <PricingTiersSection
+              basePriceSubUnits={basePriceSubUnitsPT}
+              marketplaceCurrency={marketplaceCurrency}
+              values={values}
+            />
+          ) : null}
 
           {/* XOLOLO: condición del artículo. Para seller casual el modo
               es siempre 'usado' (se persiste en el panel) y no se muestra

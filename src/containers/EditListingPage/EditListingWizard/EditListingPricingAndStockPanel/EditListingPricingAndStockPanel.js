@@ -16,6 +16,14 @@ import { apiBaseUrl } from '../../../../util/api';
 // Import shared components
 import { H3, ListingLink } from '../../../../components';
 
+// Import modules from sibling directories
+// XOLOLO 2026-12-03 — ADR-008: helpers del wizard de precios escalonados
+// (medio-mayoreo / mayoreo). Mismo patrón que EditListingPricingPanel.
+import {
+  getInitialValuesForPricingTiers,
+  handleSubmitValuesForPricingTiers,
+} from '../EditListingPricingPanel/PricingTiersSection';
+
 // Import modules from this directory
 import EditListingPricingAndStockForm from './EditListingPricingAndStockForm';
 import css from './EditListingPricingAndStockPanel.module.css';
@@ -83,6 +91,10 @@ const getInitialValues = props => {
     ? { usedCondition: publicData.usedCondition }
     : {};
 
+  // XOLOLO 2026-12-03 — ADR-008: hidrata los toggles y valores del
+  // wizard de precios escalonados desde publicData.pricingTiers.
+  const pricingTiersInitial = getInitialValuesForPricingTiers(listing);
+
   return {
     price,
     stock,
@@ -90,6 +102,7 @@ const getInitialValues = props => {
     ...taxClassificationInitial,
     ...conditionInitial,
     ...usedConditionInitial,
+    ...pricingTiersInitial,
   };
 };
 
@@ -256,6 +269,12 @@ const EditListingPricingAndStockPanel = props => {
             Array.isArray(publicData?.variantsMatrix) &&
             publicData.variantsMatrix.length > 0
           }
+          /* XOLOLO 2026-12-03 — ADR-008 PR 3: gate del wizard de
+             precios escalonados también por comunidad. Mirror plano
+             publicData.sellerCommunities (ADR-006). */
+          listingCommunityIds={
+            Array.isArray(publicData?.sellerCommunities) ? publicData.sellerCommunities : []
+          }
           onSubmit={values => {
             const { price, stockTypeInfinity } = values;
 
@@ -319,6 +338,21 @@ const EditListingPricingAndStockPanel = props => {
               condition: conditionValue,
               usedCondition: usedConditionValue,
             };
+
+            // XOLOLO 2026-12-03 — ADR-008: fold pricing tiers del wizard
+            // en publicData.pricingTiers. Mismo patrón que
+            // EditListingPricingPanel. Solo persiste cuando hay tiers
+            // habilitados y válidos. Si antes había y ahora no → null.
+            // Server-side valida de nuevo antes de aceptar el update.
+            const basePriceSubUnitsSubmit = price instanceof Money ? price.amount : 0;
+            const pricingTiersUpdate = handleSubmitValuesForPricingTiers(
+              values,
+              listing,
+              basePriceSubUnitsSubmit
+            );
+            if (Object.prototype.hasOwnProperty.call(pricingTiersUpdate, 'pricingTiers')) {
+              publicDataPayload.pricingTiers = pricingTiersUpdate.pricingTiers;
+            }
 
             // New values for listing attributes
             const updateValues = {
