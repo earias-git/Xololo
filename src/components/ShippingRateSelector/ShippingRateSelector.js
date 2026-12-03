@@ -244,11 +244,15 @@ const ShippingRateSelector = props => {
       // orderData.shippingQuotationId o rate.quotationId — cualquiera
       // de los dos. Robust ante race conditions del form y clientes
       // viejos que no manejan el 2° arg.
+      // XOLOLO 2026-12-03: si el buyer activó SOS pero el rate elegido
+      // no es asegurable, NO lo marcamos como contratado. El breakdown
+      // debe reflejar la realidad: SIN seguro.
+      const effectivelyInsured = wantsInsurance && rate.insuranceAvailable === true;
       onRateSelected(
         {
           ...rate,
-          insuranceAccepted: wantsInsurance,
-          noInsuranceConsent: !wantsInsurance ? acceptsNoInsurance : false,
+          insuranceAccepted: effectivelyInsured,
+          noInsuranceConsent: !effectivelyInsured ? acceptsNoInsurance : false,
           quotationId: state.quotationId || null,
         },
         state.quotationId || null
@@ -327,7 +331,31 @@ const ShippingRateSelector = props => {
               </small>
             </span>
           </label>
-          {!wantsInsurance ? (
+          {/* XOLOLO 2026-12-03: si el buyer activó SOS pero NINGÚN
+              carrier devolvió costo del seguro (declared_value fuera
+              de rango, parcel no asegurable, etc.), Skydropx no va a
+              cobrar seguro aunque el buyer lo marcara. Avisar CLARO
+              para que no quede con la impresión equivocada. */}
+          {wantsInsurance &&
+          state.rates.length > 0 &&
+          !state.rates.some(r => r.insuranceAvailable) ? (
+            <div className={css.insuranceUnavailableWarning}>
+              ⚠️ <strong>Protección SOS no disponible para este envío.</strong> La paquetería no
+              asegura paquetes con este tamaño o valor declarado (
+              ${state.declaredValue.toLocaleString('es-MX')} MXN). Si procedes, el envío irá SIN
+              seguro: Xololo y el vendedor no se harán responsables por daño, robo o extravío.
+              Alternativas: dividir la compra en pedidos más pequeños o coordinar con el vendedor
+              por otra vía.
+            </div>
+          ) : null}
+          {/* Consentimiento sin seguro: explícito (buyer no marcó SOS)
+              o implícito (marcó SOS pero ningún carrier lo asegura
+              para este envío). En ambos casos el envío va sin cobertura
+              y el buyer debe aceptar esa realidad. */}
+          {!wantsInsurance ||
+          (wantsInsurance &&
+            state.rates.length > 0 &&
+            !state.rates.some(r => r.insuranceAvailable)) ? (
             <label className={css.consentCheckbox}>
               <input
                 type="checkbox"
@@ -351,9 +379,15 @@ const ShippingRateSelector = props => {
             // XOLOLO Fase 2: si el valor declarado está arriba del
             // umbral y el buyer rechazó el seguro, exigimos el
             // consentimiento explícito antes de dejar seleccionar.
+            // XOLOLO 2026-12-03: el rate requiere consentimiento SIN
+            // seguro si (a) el buyer explícitamente lo rechazó, o
+            // (b) activó SOS pero este rate no es asegurable → de
+            // facto va sin seguro y necesita aceptar la realidad.
+            const effectivelyInsuredRate =
+              wantsInsurance && rate.insuranceAvailable === true;
             const needsConsent =
               state.declaredValue >= state.insuranceMinDeclaredValue &&
-              !wantsInsurance &&
+              !effectivelyInsuredRate &&
               !acceptsNoInsurance;
             return (
               <button

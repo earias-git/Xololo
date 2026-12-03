@@ -297,6 +297,26 @@
   min-height: 44px;
 }
 
+/* XOLOLO 2026-12-03: aviso rojo cuando el buyer activó SOS pero
+   ningún carrier lo soporta para este envío. Visible + impossible
+   de ignorar para que no quede engañado. */
+.insuranceUnavailableWarning {
+  margin-top: 10px;
+  padding: 12px 14px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-left: 4px solid #dc2626;
+  border-radius: 8px;
+  color: #7f1d1d;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.insuranceUnavailableWarning strong {
+  color: #991b1b;
+  display: inline;
+}
+
 .consentCheckbox input[type='checkbox'] {
   margin-top: 2px;
   width: 18px;
