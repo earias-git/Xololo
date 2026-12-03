@@ -59,31 +59,33 @@ const errorCodeToMessageId = code => {
 };
 
 /**
- * XOLOLO 2026-12-03 — iteración UX:
- * El seller piensa en precio por unidad, no en porcentaje de descuento.
- * - Input visible: "Precio por unidad" en pesos (soporta decimales).
- * - Campo persistido: `discountPct` (sigue siendo la fuente canónica
- *   en publicData.pricingTiers, LOCKED en ADR-008).
- * - Sync: al tipear precio, se calcula y actualiza el discountPct
- *   invisible vía form.change(). Si el seller no ha definido precio
- *   base (basePriceSubUnits=0), el input queda deshabilitado.
- * - Hint derivado: "≈ 5% de descuento" debajo del input.
+ * XOLOLO 2026-12-03 — iteración UX (fase 2):
+ * El seller piensa en precio por unidad. El unitPrice (subunits
+ * integer) es la FUENTE DE VERDAD; el discountPct se deriva con 1
+ * decimal para display ("≈ 3.5% de descuento").
+ * - Input visible: "Precio por unidad" en pesos con decimales.
+ * - Campo persistido en el form: `pricingTiers_*UnitPrice` (subunits).
+ * - Al submit se llama buildPricingTiers con unitPrice y calcula el
+ *   discountPct derivado para el shape persistido.
+ * - Hint derivado: pct con 1 decimal.
  */
-const pctFromUnitPrice = (basePriceSubUnits, unitPriceInPesos) => {
-  if (!basePriceSubUnits || basePriceSubUnits <= 0) return null;
+const subUnitsFromPesos = unitPriceInPesos => {
   const n = parseFloat(unitPriceInPesos);
   if (Number.isNaN(n) || n <= 0) return null;
-  const baseInPesos = basePriceSubUnits / 100;
-  if (n >= baseInPesos) return null; // precio igual o mayor → no es descuento
-  const pct = Math.round((1 - n / baseInPesos) * 100);
-  if (pct < 1 || pct > 99) return null;
-  return pct;
+  return Math.round(n * 100);
 };
 
-const unitPriceFromPct = (basePriceSubUnits, pct) => {
-  if (!basePriceSubUnits || !pct || pct < 1 || pct > 99) return '';
-  const effectiveSubUnits = Math.round((basePriceSubUnits * (100 - pct)) / 100);
-  return (effectiveSubUnits / 100).toFixed(2);
+const pesosFromSubUnits = subUnits => {
+  if (!subUnits || subUnits <= 0) return '';
+  return (subUnits / 100).toFixed(2);
+};
+
+const derivePctFromUnitPrice = (basePriceSubUnits, unitPriceSubUnits) => {
+  if (!basePriceSubUnits || basePriceSubUnits <= 0) return null;
+  if (!unitPriceSubUnits || unitPriceSubUnits <= 0) return null;
+  if (unitPriceSubUnits >= basePriceSubUnits) return null;
+  const raw = (1 - unitPriceSubUnits / basePriceSubUnits) * 100;
+  return Math.round(raw * 10) / 10;
 };
 
 const TierBlock = ({
@@ -91,7 +93,7 @@ const TierBlock = ({
   titleId,
   enabledFieldName,
   minQtyFieldName,
-  discountFieldName,
+  unitPriceFieldName,
   basePriceSubUnits,
   marketplaceCurrency,
   intl,
@@ -100,60 +102,47 @@ const TierBlock = ({
 }) => {
   const form = useForm();
   const enabled = !!values[enabledFieldName];
-  const discountPct = parseIntOrNull(values[discountFieldName]);
+  const unitPriceSubUnits = parseIntOrNull(values[unitPriceFieldName]);
   const minQtyError = errorsByField[`${tierKey}.minQty`];
   const discountError = errorsByField[`${tierKey}.discountPct`];
   const hasBasePrice = basePriceSubUnits > 0;
 
-  // XOLOLO 2026-12-03 — input de precio por unidad con estado local
-  // para evitar el bucle controlled: si el input estuviera controlado
-  // directamente por unitPriceFromPct(discountPct), al tipear dígitos
-  // intermedios (ej. "1" en un precio base de $1950) el pct resulta 99+
-  // → inválido → form se queda sin pct → unitPriceDisplay vuelve a ""
-  // → se borra lo que el user tipeó en ese mismo tick. Para resolverlo:
-  //   - Estado local `inputText` guarda exactamente lo tipeado.
-  //   - Solo sincronizamos desde el pct canónico cuando NO ha tipeado
-  //     el user (hidratación inicial / cambios externos al basePrice).
-  //   - Al tipear, actualizamos el pct solo si es válido; si no, lo
-  //     dejamos como estaba (el input mantiene lo tipeado para que el
-  //     user pueda seguir escribiendo dígitos).
-  //   - En blur normalizamos: input muestra el valor canónico del pct
-  //     (con decimales), sin ambigüedades.
-  const canonicalUnitPrice = unitPriceFromPct(basePriceSubUnits, discountPct);
-  const [inputText, setInputText] = React.useState(canonicalUnitPrice);
+  // XOLOLO 2026-12-03 — unitPrice es la fuente de verdad del form.
+  // El input visible es el precio en pesos con 2 decimales. El pct
+  // mostrado como hint es derivado con 1 decimal (ej. 3.5%).
+  const canonicalUnitPricePesos = pesosFromSubUnits(unitPriceSubUnits);
+  const [inputText, setInputText] = React.useState(canonicalUnitPricePesos);
   const userTypingRef = React.useRef(false);
 
   React.useEffect(() => {
-    // Re-sync desde el pct cuando no está tipeando (hidratación inicial
-    // del form, o si el basePrice cambió desde fuera).
+    // Re-sync desde el canónico cuando NO está tipeando (hidratación
+    // inicial / cambios externos). Durante tipeo, el input preserva
+    // exactamente lo que el seller escribió.
     if (!userTypingRef.current) {
-      setInputText(canonicalUnitPrice);
+      setInputText(canonicalUnitPricePesos);
     }
-  }, [canonicalUnitPrice]);
+  }, [canonicalUnitPricePesos]);
+
+  const discountPctDerived = derivePctFromUnitPrice(basePriceSubUnits, unitPriceSubUnits);
 
   const onUnitPriceChange = e => {
     userTypingRef.current = true;
     const raw = e.target.value;
     setInputText(raw);
     if (!raw) {
-      form.change(discountFieldName, null);
+      form.change(unitPriceFieldName, null);
       return;
     }
-    const pct = pctFromUnitPrice(basePriceSubUnits, raw);
-    // Solo propaga el pct cuando es válido (1-99). Los dígitos
-    // intermedios no destruyen el pct ya guardado; permiten seguir
-    // tipeando sin que el input se auto-vacíe.
-    if (pct !== null) {
-      form.change(discountFieldName, pct);
+    const subUnits = subUnitsFromPesos(raw);
+    if (subUnits !== null) {
+      form.change(unitPriceFieldName, subUnits);
     }
   };
 
   const onUnitPriceBlur = () => {
     userTypingRef.current = false;
-    // Al salir del input, normalizamos al valor canónico del pct. Si
-    // el usuario dejó algo inválido, el input muestra vacío (y la
-    // validación inline ya marca el error).
-    setInputText(unitPriceFromPct(basePriceSubUnits, discountPct));
+    // Al salir del input, normalizamos al display canónico (2 decimales).
+    setInputText(pesosFromSubUnits(unitPriceSubUnits));
   };
 
   return (
@@ -217,8 +206,9 @@ const TierBlock = ({
               disabled={!hasBasePrice}
               placeholder={
                 hasBasePrice
-                  ? unitPriceFromPct(basePriceSubUnits, tierKey === 'mayoreo' ? 15 : 5) ||
-                    '0.00'
+                  ? pesosFromSubUnits(
+                      Math.round((basePriceSubUnits * (tierKey === 'mayoreo' ? 85 : 95)) / 100)
+                    ) || '0.00'
                   : '—'
               }
             />
@@ -228,12 +218,12 @@ const TierBlock = ({
                 defaultMessage="/ unidad"
               />
             </span>
-            {discountPct ? (
+            {discountPctDerived ? (
               <span className={css.tierDiscountHint}>
                 <FormattedMessage
                   id="EditListingPricingForm.pricingTiers.discountHint"
                   defaultMessage="≈ {pct}% de descuento"
-                  values={{ pct: discountPct }}
+                  values={{ pct: discountPctDerived }}
                 />
               </span>
             ) : null}
@@ -256,11 +246,11 @@ const TierBlock = ({
               <FormattedMessage id={errorCodeToMessageId(discountError)} />
             </p>
           ) : null}
-          {/* Campo invisible: discountPct es la fuente canónica persistida
-              en publicData.pricingTiers. El input visible de arriba lo
-              deriva. Mantenemos el Field aquí para que Final Form lo tenga
-              registrado y los helpers (initialValues + submit) lo lean. */}
-          <Field name={discountFieldName}>
+          {/* Campo invisible: unitPrice (subunits) es la fuente canónica.
+              El Field lo registra en Final Form para que initialValues y
+              submit lo encuentren. El input visible arriba lo actualiza
+              vía form.change(). */}
+          <Field name={unitPriceFieldName}>
             {({ input }) => <input type="hidden" {...input} value={input.value ?? ''} />}
           </Field>
         </div>
@@ -297,20 +287,18 @@ const PricingTiersSection = ({
     enabledFieldName_mayoreo: 'pricingTiers_mayoreoEnabled',
   };
 
-  // Validación en vivo: construimos el shape y lo validamos para mostrar
-  // errores inline. No bloquea submit (el submit valida de nuevo en el
-  // helper de fold + server side).
+  // Validación en vivo: unitPrice (subunits) es el input canónico.
   const draft = buildPricingTiers({
     basePriceSubUnits: basePriceSubUnits || 0,
     medioMayoreo: {
       enabled: !!values.pricingTiers_medioEnabled,
       minQty: parseIntOrNull(values.pricingTiers_medioMinQty),
-      discountPct: parseIntOrNull(values.pricingTiers_medioDiscountPct),
+      unitPrice: parseIntOrNull(values.pricingTiers_medioUnitPrice),
     },
     mayoreo: {
       enabled: !!values.pricingTiers_mayoreoEnabled,
       minQty: parseIntOrNull(values.pricingTiers_mayoreoMinQty),
-      discountPct: parseIntOrNull(values.pricingTiers_mayoreoDiscountPct),
+      unitPrice: parseIntOrNull(values.pricingTiers_mayoreoUnitPrice),
     },
   });
 
@@ -332,7 +320,7 @@ const PricingTiersSection = ({
         titleId="EditListingPricingForm.pricingTiers.medioQuestion"
         enabledFieldName="pricingTiers_medioEnabled"
         minQtyFieldName="pricingTiers_medioMinQty"
-        discountFieldName="pricingTiers_medioDiscountPct"
+        unitPriceFieldName="pricingTiers_medioUnitPrice"
         basePriceSubUnits={basePriceSubUnits}
         marketplaceCurrency={marketplaceCurrency}
         intl={intl}
@@ -345,7 +333,7 @@ const PricingTiersSection = ({
         titleId="EditListingPricingForm.pricingTiers.mayoreoQuestion"
         enabledFieldName="pricingTiers_mayoreoEnabled"
         minQtyFieldName="pricingTiers_mayoreoMinQty"
-        discountFieldName="pricingTiers_mayoreoDiscountPct"
+        unitPriceFieldName="pricingTiers_mayoreoUnitPrice"
         basePriceSubUnits={basePriceSubUnits}
         marketplaceCurrency={marketplaceCurrency}
         intl={intl}
@@ -378,10 +366,10 @@ export const getInitialValuesForPricingTiers = (listing) => {
   return {
     pricingTiers_medioEnabled: !!existing.medioMayoreo?.enabled,
     pricingTiers_medioMinQty: existing.medioMayoreo?.minQty ?? '',
-    pricingTiers_medioDiscountPct: existing.medioMayoreo?.discountPct ?? '',
+    pricingTiers_medioUnitPrice: existing.medioMayoreo?.unitPrice ?? '',
     pricingTiers_mayoreoEnabled: !!existing.mayoreo?.enabled,
     pricingTiers_mayoreoMinQty: existing.mayoreo?.minQty ?? '',
-    pricingTiers_mayoreoDiscountPct: existing.mayoreo?.discountPct ?? '',
+    pricingTiers_mayoreoUnitPrice: existing.mayoreo?.unitPrice ?? '',
   };
 };
 
@@ -399,12 +387,12 @@ export const handleSubmitValuesForPricingTiers = (values, listing, basePriceSubU
     medioMayoreo: {
       enabled: !!values.pricingTiers_medioEnabled,
       minQty: parseIntOrNull(values.pricingTiers_medioMinQty),
-      discountPct: parseIntOrNull(values.pricingTiers_medioDiscountPct),
+      unitPrice: parseIntOrNull(values.pricingTiers_medioUnitPrice),
     },
     mayoreo: {
       enabled: !!values.pricingTiers_mayoreoEnabled,
       minQty: parseIntOrNull(values.pricingTiers_mayoreoMinQty),
-      discountPct: parseIntOrNull(values.pricingTiers_mayoreoDiscountPct),
+      unitPrice: parseIntOrNull(values.pricingTiers_mayoreoUnitPrice),
     },
   });
 

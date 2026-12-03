@@ -33,6 +33,7 @@ export const VALIDATION_ERRORS = {
 };
 
 const isPositiveInt = n => Number.isInteger(n) && n > 0;
+const isPositiveNumber = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 const computeUnitPrice = (basePriceSubUnits, discountPct) => {
   // Redondeo al centavo más cercano.
@@ -40,44 +41,64 @@ const computeUnitPrice = (basePriceSubUnits, discountPct) => {
   return Math.round(basePriceSubUnits * factor);
 };
 
+// XOLOLO 2026-12-03 — unitPrice ahora es la fuente de verdad del tier
+// (respeta exactamente lo que el seller tipea). discountPct queda
+// como derivado con 1 decimal de precisión.
+const computeDiscountPct = (basePriceSubUnits, unitPriceSubUnits) => {
+  if (!isPositiveInt(basePriceSubUnits) || !isPositiveInt(unitPriceSubUnits)) return null;
+  const raw = (1 - unitPriceSubUnits / basePriceSubUnits) * 100;
+  return Math.round(raw * 10) / 10;
+};
+
 /**
  * Construye un shape normalizado de pricingTiers listo para persistir.
  * Recibe los inputs crudos del wizard y devuelve el objeto con
- * unitPrice precalculado y enabled coherente.
+ * unitPrice + discountPct coherentes.
+ *
+ * Fuente de verdad: unitPrice (lo que el seller ingresa).
+ * Si llega SOLO discountPct (compat legacy / tests antiguos), lo
+ * usa para computar unitPrice.
  *
  * @param {Object} params
  * @param {number} params.basePriceSubUnits - listing.attributes.price.amount
- * @param {Object} params.medioMayoreo - { enabled, minQty, discountPct }
- * @param {Object} params.mayoreo - { enabled, minQty, discountPct }
+ * @param {Object} params.medioMayoreo - { enabled, minQty, unitPrice? discountPct? }
+ * @param {Object} params.mayoreo - { enabled, minQty, unitPrice? discountPct? }
  * @returns {Object} publicData.pricingTiers shape
  */
 export const buildPricingTiers = ({ basePriceSubUnits, medioMayoreo, mayoreo }) => {
+  const resolveTier = tier => {
+    if (!tier || !tier.enabled) return { enabled: false };
+    let unitPrice = null;
+    let discountPct = null;
+    // Preferimos unitPrice cuando viene (nuevo canon). Sino, discountPct
+    // (compat): deriva unitPrice redondeando.
+    if (isPositiveInt(tier.unitPrice) && isPositiveInt(basePriceSubUnits)) {
+      unitPrice = tier.unitPrice;
+      discountPct = computeDiscountPct(basePriceSubUnits, unitPrice);
+    } else if (
+      isPositiveNumber(tier.discountPct) &&
+      tier.discountPct <= 99.9 &&
+      isPositiveInt(basePriceSubUnits)
+    ) {
+      discountPct = Math.round(tier.discountPct * 10) / 10;
+      unitPrice = computeUnitPrice(basePriceSubUnits, discountPct);
+    }
+    return {
+      enabled: true,
+      minQty: tier.minQty,
+      unitPrice,
+      discountPct,
+    };
+  };
+
   const medioEnabled = !!(medioMayoreo && medioMayoreo.enabled);
   const mayoreoEnabled = !!(mayoreo && mayoreo.enabled);
-
-  const medioTier = medioEnabled
-    ? {
-        enabled: true,
-        minQty: medioMayoreo.minQty,
-        discountPct: medioMayoreo.discountPct,
-        unitPrice: computeUnitPrice(basePriceSubUnits, medioMayoreo.discountPct),
-      }
-    : { enabled: false };
-
-  const mayoreoTier = mayoreoEnabled
-    ? {
-        enabled: true,
-        minQty: mayoreo.minQty,
-        discountPct: mayoreo.discountPct,
-        unitPrice: computeUnitPrice(basePriceSubUnits, mayoreo.discountPct),
-      }
-    : { enabled: false };
 
   return {
     enabled: medioEnabled || mayoreoEnabled,
     basePrice: basePriceSubUnits,
-    medioMayoreo: medioTier,
-    mayoreo: mayoreoTier,
+    medioMayoreo: resolveTier(medioMayoreo),
+    mayoreo: resolveTier(mayoreo),
   };
 };
 
@@ -111,11 +132,15 @@ export const validatePricingTiers = pricingTiers => {
     return errors;
   }
 
+  // XOLOLO 2026-12-03 — discountPct puede ser decimal (ej. 3.5%).
+  // Rango válido: 0.1 .. 99.9.
+  const isValidPct = pct => isPositiveNumber(pct) && pct >= 0.1 && pct <= 99.9;
+
   if (medioEnabled) {
     if (!isPositiveInt(medio.minQty) || medio.minQty < 2) {
       errors.push({ field: 'medioMayoreo.minQty', code: VALIDATION_ERRORS.MIN_QTY_INVALID });
     }
-    if (!isPositiveInt(medio.discountPct) || medio.discountPct < 1 || medio.discountPct > 99) {
+    if (!isValidPct(medio.discountPct)) {
       errors.push({
         field: 'medioMayoreo.discountPct',
         code: VALIDATION_ERRORS.DISCOUNT_OUT_OF_RANGE,
@@ -127,11 +152,7 @@ export const validatePricingTiers = pricingTiers => {
     if (!isPositiveInt(mayoreo.minQty) || mayoreo.minQty < 2) {
       errors.push({ field: 'mayoreo.minQty', code: VALIDATION_ERRORS.MIN_QTY_INVALID });
     }
-    if (
-      !isPositiveInt(mayoreo.discountPct) ||
-      mayoreo.discountPct < 1 ||
-      mayoreo.discountPct > 99
-    ) {
+    if (!isValidPct(mayoreo.discountPct)) {
       errors.push({
         field: 'mayoreo.discountPct',
         code: VALIDATION_ERRORS.DISCOUNT_OUT_OF_RANGE,
@@ -153,8 +174,8 @@ export const validatePricingTiers = pricingTiers => {
   if (
     medioEnabled &&
     mayoreoEnabled &&
-    isPositiveInt(medio.discountPct) &&
-    isPositiveInt(mayoreo.discountPct)
+    isValidPct(medio.discountPct) &&
+    isValidPct(mayoreo.discountPct)
   ) {
     if (mayoreo.discountPct < medio.discountPct) {
       errors.push({

@@ -22,13 +22,17 @@ const VALIDATION_ERRORS = {
 };
 
 const isPositiveInt = n => Number.isInteger(n) && n > 0;
+const isPositiveNumber = n => typeof n === 'number' && Number.isFinite(n) && n > 0;
+// XOLOLO 2026-12-03 — discountPct puede ser decimal (ej. 3.5) porque
+// la fuente de verdad ahora es unitPrice. Rango válido: 0.1 .. 99.9.
+const isValidPct = n => isPositiveNumber(n) && n >= 0.1 && n <= 99.9;
 
 const validateTier = (tier, prefix, errors) => {
   if (!tier || tier.enabled !== true) return;
   if (!isPositiveInt(tier.minQty) || tier.minQty < 2) {
     errors.push({ field: `${prefix}.minQty`, code: VALIDATION_ERRORS.MIN_QTY_INVALID });
   }
-  if (!isPositiveInt(tier.discountPct) || tier.discountPct < 1 || tier.discountPct > 99) {
+  if (!isValidPct(tier.discountPct)) {
     errors.push({ field: `${prefix}.discountPct`, code: VALIDATION_ERRORS.DISCOUNT_OUT_OF_RANGE });
   }
 };
@@ -84,8 +88,8 @@ const validatePricingTiers = pricingTiers => {
   if (
     medioEnabled &&
     mayoreoEnabled &&
-    isPositiveInt(medio.discountPct) &&
-    isPositiveInt(mayoreo.discountPct)
+    isValidPct(medio.discountPct) &&
+    isValidPct(mayoreo.discountPct)
   ) {
     if (mayoreo.discountPct < medio.discountPct) {
       errors.push({
