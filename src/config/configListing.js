@@ -464,5 +464,6 @@ export const pricingTiersEnabledCategories = [
   'papeleria',
   'belleza',
   'mascotas',
+  'plantas-y-flores',
 ];
 export const pricingTiersEnabledCommunities = [];
