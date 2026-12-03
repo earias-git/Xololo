@@ -284,13 +284,23 @@ const getQuotationRates = async ({
   // Para que esos campos aparezcan en el response, el parcel tiene que
   // incluir package_protected + declared_value. Esto reemplaza el
   // hardcoded de $25 por el precio real por carrier.
+  // XOLOLO 2026-12-03: sanear el parcel que mandamos a Skydropx —
+  // solo las 4 propiedades que su API espera. El motor interno ahora
+  // adjunta `boxCount` que Skydropx no reconoce; evitamos pasarlo
+  // aunque API suele ignorar extras.
+  const cleanParcel = {
+    length: Number(parcel?.length),
+    width: Number(parcel?.width),
+    height: Number(parcel?.height),
+    weight: Number(parcel?.weight),
+  };
   const parcelPayload = insurance
     ? {
-        ...parcel,
+        ...cleanParcel,
         package_protected: true,
         declared_value: Number(declaredValue) || 0,
       }
-    : parcel;
+    : cleanParcel;
 
   const createRes = await fetch(QUOTATION_URL, {
     method: 'POST',
@@ -369,17 +379,21 @@ const getQuotationRates = async ({
           insuranceCostReal = Number(protectionTotal.toFixed(2));
           insuranceAvailable = true;
         }
+        // XOLOLO 2026-12-03: log explícito para diagnosticar por qué un
+        // rate no refleja el costo del seguro. Útil cuando el buyer
+        // activa SOS en checkout y los precios no cambian.
+        // eslint-disable-next-line no-console
+        console.log(
+          `[skydropx.insurance] ${r.provider_display_name} ${r.provider_service_name}: ` +
+            `insurable=${r.insurable} total=${r.total} ` +
+            `totalWithProtection=${totalWithProtection ?? 'null'} ` +
+            `protectionTotal=${protectionTotal ?? 'null'} ` +
+            `→ insuranceCostReal=${insuranceCostReal} insuranceAvailable=${insuranceAvailable}`
+        );
         // XOLOLO Fase 2: NO calculamos fórmula local. Si Skydropx no
         // devolvió el costo del seguro para este rate, lo marcamos como
         // no asegurable y la UI lo oculta como opción con seguro. Esto
         // evita cobrarle al buyer un seguro que no vamos a contratar.
-        if (!insuranceAvailable) {
-          // eslint-disable-next-line no-console
-          console.warn(
-            `[skydropx.quote] rate ${r.provider_display_name} ${r.provider_service_name}: ` +
-              `pedimos seguro pero Skydropx no expuso costo (insurable=${r.insurable})`
-          );
-        }
       }
 
       // XOLOLO 2026-12-03 PR 4 hotfix: Skydropx cotizó UNA caja.

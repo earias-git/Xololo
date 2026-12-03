@@ -97,12 +97,8 @@ const xololoFooter = ({ insuranceLine = true } = {}) => `
     ${
       insuranceLine
         ? `
-    <p style="margin: 0 0 8px; font-size: 14px; color: #ffffff; font-weight: 700;">
-      🛡️ Envíos por paquetería asegurados hasta $100,000 MXN
-    </p>
-    <p style="margin: 0 0 16px; font-size: 12.5px; color: rgba(223, 228, 238, 0.75); line-height: 1.5;">
-      Los envíos por paquetería contratados con Xololo incluyen SOS<br />
-      Protección (Skydropx). No aplica a otros métodos de envío.
+    <p style="margin: 0 0 16px; font-size: 14px; color: #ffffff; font-weight: 700;">
+      🛡️ Xololo compra segura
     </p>`
         : ''
     }

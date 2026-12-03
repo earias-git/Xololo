@@ -147,12 +147,7 @@ const SellerBrandFrame = ({ seller, children, className, showFooter = true }) =>
             </div>
             <div className={css.footerCol}>
               <p className={css.footerBenefit}>
-                🛡️ <strong>Envíos por paquetería asegurados hasta $100,000</strong>
-              </p>
-              <p className={css.footerBenefitSub}>
-                Los envíos por paquetería contratados a través de Xololo (Skydropx) incluyen SOS
-                Protección: si el paquete se pierde o llega dañado, te devolvemos tu dinero. No
-                aplica a recolección en domicilio, envío local ni flete.
+                🛡️ <strong>Xololo compra segura</strong>
               </p>
             </div>
           </div>
