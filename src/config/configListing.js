@@ -439,17 +439,18 @@ export const enforceValidListingType = false;
 // (medio-mayoreo / mayoreo). Dos gates por los que el wizard puede
 // activarse (OR, con 1 que pase basta):
 //
-//   pricingTiersEnabledCommunities — ids de comunidades (sectorial /
-//     modelo / geografica) cuyos sellers pueden configurar tiers.
-//     La taxonomía es por COMUNIDAD, no por categoría del listing
-//     (una nochebuena es sector verde porque el seller está en OPF,
-//     no porque esté catalogada en 'hogar.jardin').
+//   pricingTiersEnabledCategories — categoryLevel1 del listing en que
+//     el wizard se muestra. Decisión primaria. 'artesanias' arranca
+//     como la primera categoría piloto (reemplaza el gate por
+//     comunidad OPF, que mezclaba taxonomía de producto con
+//     segmentación de sector y confundía al seller).
 //
-//   pricingTiersEnabledCategories — fallback por categoryLevel1 del
-//     listing. Se mantiene vacío por default para no activar tiers
-//     a listings cuyo seller no es de sector tradicional de mayoreo.
+//   pricingTiersEnabledCommunities — fallback por comunidad del
+//     seller (sellerCommunities del listing). Se mantiene vacío
+//     para no reintroducir la confusión OPF; se podrá usar más
+//     adelante si una comunidad lo pide explícitamente.
 //
 // LOCKED (ADR-008): abrir estas listas exige ADR update + smoke test.
-// PR 3 (2026-12-02): opf activado como primera comunidad.
-export const pricingTiersEnabledCommunities = ['opf'];
-export const pricingTiersEnabledCategories = [];
+// PR 3 iteración 2 (2026-12-03): switch OPF → artesanías.
+export const pricingTiersEnabledCategories = ['artesanias'];
+export const pricingTiersEnabledCommunities = [];
