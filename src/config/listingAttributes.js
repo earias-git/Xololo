@@ -267,6 +267,29 @@ export const CATEGORY_TREE = {
       retiros: 'Retiros y experiencias wellness',
     },
   },
+  // XOLOLO 2026-12-03 PR A — Categoría nueva "Plantas y Flores" para
+  // la vertical del sector verde (comunidad OPF y afines). Vive como
+  // categoría propia para que el buyer general la encuentre sin
+  // depender de conocer la comunidad.
+  // Reglas de desambiguación:
+  //   - Hierbas medicinales / aromaterapia → wellness
+  //   - Vegetales frescos para consumo → alimentos
+  //   - Macetas decorativas sin planta → hogar.jardin O
+  //     plantas-y-flores.macetas (el seller elige)
+  //   - Cursos y talleres → servicios-pro.cursos
+  'plantas-y-flores': {
+    label: 'Plantas y Flores',
+    subcategories: {
+      plantas_vivas: 'Plantas vivas (interior, exterior, suculentas, bonsái)',
+      flores: 'Flor de corte y flores secas',
+      arreglos_florales: 'Arreglos florales (ramos, centros, caja de rosas)',
+      arboles: 'Árboles (frutales, ornamentales, de Navidad)',
+      temporada: 'Temporada (nochebuena, día de muertos, pascua)',
+      herramientas_verdes: 'Herramientas (jardín, floristería, poda, invernaderos)',
+      insumos: 'Insumos (sustratos, abonos, fertilizantes, semillas, esquejes)',
+      macetas_accesorios: 'Macetas y accesorios',
+    },
+  },
 };
 
 // Atributos por path "categoria.subcategoria".
