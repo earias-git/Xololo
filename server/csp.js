@@ -72,15 +72,28 @@ const defaultDirectives = {
     'sentry.io',
     '*.sentry.io',
     '*.stripe.com',
+
+    // XOLOLO 2026-12-03: Facebook Pixel (fbq) hace fetch/POST a
+    // facebook.com/tr y connect.facebook.net/signals/config.
+    'https://www.facebook.com',
+    'connect.facebook.net',
   ],
   fontSrc: [self, data, 'assets-sharetribecom.sharetribe.com', 'fonts.gstatic.com'],
-  formAction: [self],
+  // XOLOLO 2026-12-03: Facebook Pixel (fbq) hace POST a facebook.com/tr
+  // para reportar eventos. form-action 'self' lo bloqueaba (report-only)
+  // y ensuciaba la consola del buyer. Autorizar explícitamente.
+  formAction: [self, 'https://www.facebook.com'],
   frameSrc: [
     self,
     '*.stripe.com',
     '*.youtube-nocookie.com',
     'https://bid.g.doubleclick.net',
     'https://td.doubleclick.net',
+    // XOLOLO 2026-12-03: Facebook Pixel abre un iframe oculto
+    // facebook.com/.../ para su tracking fallback cuando el
+    // navegador bloquea la imagen 1×1. Permitirlo para que el
+    // pixel reporte conversions correctamente.
+    'https://www.facebook.com',
   ],
   imgSrc: [
     self,
@@ -116,6 +129,10 @@ const defaultDirectives = {
 
     // Stripe
     '*.stripe.com',
+
+    // XOLOLO 2026-12-03: Facebook Pixel usa una imagen 1×1 contra
+    // facebook.com/tr?id=... como fallback no-JS.
+    'https://www.facebook.com',
   ],
   scriptSrc: [
     self,
@@ -130,6 +147,8 @@ const defaultDirectives = {
     'js.stripe.com',
     // Plausible analytics
     'plausible.io',
+    // XOLOLO 2026-12-03: Facebook Pixel (fbevents.js).
+    'connect.facebook.net',
   ],
   styleSrc: [self, unsafeInline, 'fonts.googleapis.com', 'api.mapbox.com'],
 };
