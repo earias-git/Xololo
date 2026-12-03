@@ -73,6 +73,14 @@ const getInitialValues = props => {
         dimensionLengthCm: sk.dimensionLengthCm != null ? String(sk.dimensionLengthCm) : '',
         dimensionWidthCm: sk.dimensionWidthCm != null ? String(sk.dimensionWidthCm) : '',
         dimensionHeightCm: sk.dimensionHeightCm != null ? String(sk.dimensionHeightCm) : '',
+        // XOLOLO 2026-12-03 — PR 2 ADR-008 cálculo: capacidad por caja
+        // + peso del cartón vacío. Opcionales; vacío = clásico.
+        itemsPerBox:
+          sk.itemsPerBox != null && Number(sk.itemsPerBox) > 0 ? String(sk.itemsPerBox) : '',
+        boxWeightGrams:
+          sk.boxWeightGrams != null && Number(sk.boxWeightGrams) > 0
+            ? String(sk.boxWeightGrams)
+            : '',
       },
       freight: {
         enabled: xoloMethodsCfg.freight.enabled ? ['true'] : [],
@@ -227,6 +235,13 @@ const EditListingDeliveryPanel = props => {
                 dimensionHeightCm: xololoMethods?.skydropxCarrier?.dimensionHeightCm
                   ? Number(xololoMethods.skydropxCarrier.dimensionHeightCm)
                   : null,
+                // XOLOLO 2026-12-03 — PR 2 ADR-008 cálculo.
+                itemsPerBox: xololoMethods?.skydropxCarrier?.itemsPerBox
+                  ? Math.max(1, Math.floor(Number(xololoMethods.skydropxCarrier.itemsPerBox)))
+                  : null,
+                boxWeightGrams: xololoMethods?.skydropxCarrier?.boxWeightGrams
+                  ? Math.max(0, Math.round(Number(xololoMethods.skydropxCarrier.boxWeightGrams)))
+                  : 0,
               },
               freight: {
                 enabled: xoloIsOn(xololoMethods?.freight?.enabled),

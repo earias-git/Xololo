@@ -31,6 +31,9 @@ const emptyConfig = () => ({
     dimensionLengthCm: null,
     dimensionWidthCm: null,
     dimensionHeightCm: null,
+    // XOLOLO 2026-12-03 — PR 2 ADR-008 cálculo (espejo server).
+    itemsPerBox: null,
+    boxWeightGrams: 0,
   },
   freight: { enabled: false },
 });

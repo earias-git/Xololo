@@ -457,6 +457,10 @@ module.exports = (req, res) => {
           ? {
               items: additionalCartItems.map(({ listing: l, quantity: q }) => {
                 const pd = l.attributes.publicData || {};
+                // XOLOLO PR 2 ADR-008 cálculo: snapshot también de
+                // itemsPerBox + boxWeightGrams del listing v2 para que
+                // generate-shipping-guide expanda a cajas reales.
+                const skV2 = pd.xololoShippingMethods?.skydropxCarrier || {};
                 return {
                   listingId: l.id.uuid,
                   title: l.attributes.title,
@@ -467,10 +471,15 @@ module.exports = (req, res) => {
                   // para que generate-shipping-guide agregue parcels sin
                   // re-consultar los listings (que pueden haberse despublicado
                   // o cambiado de dimensiones entre initiate y fulfillment).
-                  weightGrams: pd.weightGrams || null,
-                  dimensionLengthCm: pd.dimensionLengthCm || null,
-                  dimensionWidthCm: pd.dimensionWidthCm || null,
-                  dimensionHeightCm: pd.dimensionHeightCm || null,
+                  weightGrams: skV2.weightGrams ?? pd.weightGrams ?? null,
+                  dimensionLengthCm:
+                    skV2.dimensionLengthCm ?? pd.dimensionLengthCm ?? null,
+                  dimensionWidthCm:
+                    skV2.dimensionWidthCm ?? pd.dimensionWidthCm ?? null,
+                  dimensionHeightCm:
+                    skV2.dimensionHeightCm ?? pd.dimensionHeightCm ?? null,
+                  itemsPerBox: skV2.itemsPerBox ?? null,
+                  boxWeightGrams: skV2.boxWeightGrams ?? 0,
                 };
               }),
             }

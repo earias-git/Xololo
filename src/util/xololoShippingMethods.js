@@ -94,6 +94,12 @@ const emptyConfig = () => ({
     dimensionLengthCm: null,
     dimensionWidthCm: null,
     dimensionHeightCm: null,
+    // XOLOLO 2026-12-03 — PR 2 ADR-008 cálculo:
+    // - itemsPerBox: cuántas unidades caben en una caja de envío.
+    //   null o <=1 = comportamiento clásico (1 pieza por caja virtual).
+    // - boxWeightGrams: peso del cartón vacío por caja (default 0).
+    itemsPerBox: null,
+    boxWeightGrams: 0,
   },
   freight: { enabled: false },
 });

@@ -1,24 +1,29 @@
-// XOLOLO Cart.6: helpers para agregar peso/dimensiones de un carrito
-// multi-item en un solo parcel Skydropx.
+// XOLOLO Cart.6 + PR 2 cálculo paquetería (2026-12-03):
+// helpers para calcular peso + dimensiones de carritos Skydropx.
 //
-// Contexto: Skydropx /quotations acepta un parcel SINGULAR. Para carritos
-// multi-item necesitamos combinar los items en una caja virtual antes de
-// cotizar. Y el rate elegido en checkout se cobra sobre ese parcel, así
-// que al generar la guía debemos usar exactamente el mismo cálculo.
+// Modelo histórico (sin itemsPerBox):
+//   length = max(length_i)
+//   width  = max(width_i)
+//   height = sum(height_i * qty_i)
+//   weight = sum(weight_i * qty_i)
 //
-// Modelo "stacking": asumimos que los items se apilan verticalmente
-// en una caja donde:
-//   length = max(length_i)   ← lado más largo de cualquier item
-//   width  = max(width_i)    ← lado más ancho de cualquier item
-//   height = sum(height_i * qty_i)   ← altura acumulada
-//   weight = sum(weight_i * qty_i)   ← peso acumulado
+// Ese modelo falla para mayoreo: qty=25 nochebuenas con h=40cm daba
+// altura apilada de 1000 cm (irreal). Skydropx rechazaba o sobrecotizaba.
 //
-// Es una aproximación conservadora: para artesanías tipo jarrones o
-// figuras que caben "una sobre otra" es razonable. Para items muy
-// irregulares el seller puede iterar en v2 (packages múltiples).
+// PR 2 (ADR-008 cálculo): el seller puede declarar en el listing:
+//   itemsPerBox: 10            // cuántas piezas caben en una caja
+//   boxWeightGrams: 500        // peso del cartón vacío
+// Cuando el seller lo declara, el motor expande el carrito a N CAJAS
+// REALES, no items apilados. Ej. qty=25 + itemsPerBox=10 → 3 cajas
+// de dimensiones [l,w,h] del empaque, con peso 10*w_item + 0.5kg por
+// las llenas y 5*w_item + 0.5kg para la parcial.
+//
+// Backwards-compat: si itemsPerBox es null o <= 1 → comportamiento
+// clásico (cada unidad apilada individualmente).
 //
 // Cada item de entrada:
-//   { weightGrams, dimensionLengthCm, dimensionWidthCm, dimensionHeightCm, quantity }
+//   { weightGrams, dimensionLengthCm, dimensionWidthCm, dimensionHeightCm,
+//     quantity, itemsPerBox?, boxWeightGrams? }
 
 const FALLBACK_WEIGHT_KG = 0.1;
 const FALLBACK_DIM_CM = 1;
@@ -35,8 +40,76 @@ const invalidReason = item => {
   return null;
 };
 
+// Expande un item del carrito en array de "cajas reales" según
+// itemsPerBox. Cada caja tiene las dimensiones del empaque base
+// (l,w,h del seller). El peso de cada caja = n_items_en_caja *
+// weight_item + boxWeightGrams.
+//
+// Casos:
+//   itemsPerBox null|0|1       → 1 caja por unidad de qty (clásico).
+//   itemsPerBox > 1, qty < ipb → 1 caja parcial (qty items + cartón).
+//   itemsPerBox > 1, qty exacto → qty/ipb cajas llenas.
+//   itemsPerBox > 1, qty con resto → floor(qty/ipb) llenas + 1 parcial.
+//
+// Retorna array de boxes: [{length,width,height,weight(kg),listingId,title,itemsInside}]
+const expandItemIntoBoxes = item => {
+  const bad = invalidReason(item);
+  if (bad) {
+    const label = item?.title ? `"${item.title}"` : item?.listingId || 'item';
+    throw new Error(`expandItemIntoBoxes: ${label} no cotizable (${bad})`);
+  }
+  const qty = Math.max(1, Math.floor(Number(item.quantity) || 1));
+  const wItemGrams = Number(item.weightGrams);
+  const boxWeightGrams = Math.max(0, Number(item.boxWeightGrams) || 0);
+  const itemsPerBox = Math.floor(Number(item.itemsPerBox) || 0);
+  const l = Number(item.dimensionLengthCm);
+  const w = Number(item.dimensionWidthCm);
+  const h = Number(item.dimensionHeightCm);
+
+  const boxes = [];
+  const pushBox = itemsInside => {
+    const weightGrams = itemsInside * wItemGrams + boxWeightGrams;
+    boxes.push({
+      length: l,
+      width: w,
+      height: h,
+      weight: weightGrams / 1000,
+      listingId: item.listingId,
+      title: item.title,
+      itemsInside,
+    });
+  };
+
+  if (itemsPerBox <= 1) {
+    // Clásico: cada unidad en su propia "caja" nocional (el stacking
+    // posterior las apila como antes).
+    for (let i = 0; i < qty; i += 1) pushBox(1);
+  } else {
+    const full = Math.floor(qty / itemsPerBox);
+    const remainder = qty - full * itemsPerBox;
+    for (let i = 0; i < full; i += 1) pushBox(itemsPerBox);
+    if (remainder > 0) pushBox(remainder);
+  }
+  return boxes;
+};
+
+// Expande TODOS los items del carrito en el array completo de cajas
+// reales. Útil para /shipments (createShipment acepta parcels[]).
+const expandCartIntoBoxes = items => {
+  if (!Array.isArray(items) || items.length === 0) {
+    throw new Error('expandCartIntoBoxes: items array vacío');
+  }
+  const out = [];
+  for (const item of items) {
+    const boxes = expandItemIntoBoxes(item);
+    for (const b of boxes) out.push(b);
+  }
+  return out;
+};
+
 // Agrega N items → parcel único { length, width, height, weight (kg) }.
-// Lanza Error si algún item no tiene peso/dimensiones.
+// Modelo LEGACY (no considera itemsPerBox). Se mantiene por compat con
+// tests y call sites antiguos. Lanza Error si algún item no es cotizable.
 const aggregateParcel = items => {
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('aggregateParcel: items array vacío');
@@ -68,9 +141,37 @@ const aggregateParcel = items => {
   };
 };
 
+// XOLOLO PR 2 — combina expansión qty-aware + stacking de cajas para
+// cotización (/quotations espera parcel singular).
+//
+// Paso 1: expande items → array de cajas reales respetando itemsPerBox.
+// Paso 2: hace stacking de esas cajas (max de l,w + suma de h + suma
+// de pesos). Con itemsPerBox declarado, h ya no se multiplica por
+// qty sino por número de cajas (mucho más realista).
+const aggregateParcelForQuotation = items => {
+  const boxes = expandCartIntoBoxes(items);
+  let maxLen = 0;
+  let maxWid = 0;
+  let sumHei = 0;
+  let sumWeightKg = 0;
+  for (const b of boxes) {
+    maxLen = Math.max(maxLen, b.length);
+    maxWid = Math.max(maxWid, b.width);
+    sumHei += b.height;
+    sumWeightKg += b.weight;
+  }
+  return {
+    length: Math.max(maxLen, FALLBACK_DIM_CM),
+    width: Math.max(maxWid, FALLBACK_DIM_CM),
+    height: Math.max(sumHei, FALLBACK_DIM_CM),
+    weight: Math.max(sumWeightKg, FALLBACK_WEIGHT_KG),
+    boxCount: boxes.length,
+  };
+};
+
 // Extrae los campos de shipping de un publicData de listing en el shape
-// que aggregateParcel espera. Devuelve null si el listing no es
-// cotizable (falta peso o dimensiones).
+// que el motor espera. Devuelve null si el listing no es cotizable
+// (falta peso o dimensiones).
 const parcelDataFromListing = (listing, quantity = 1) => {
   const pd = listing?.attributes?.publicData || {};
   // XOLOLO Envíos v2: prefiere las medidas del método
@@ -85,11 +186,16 @@ const parcelDataFromListing = (listing, quantity = 1) => {
     dimensionLengthCm: v2.dimensionLengthCm ?? pd.dimensionLengthCm,
     dimensionWidthCm: v2.dimensionWidthCm ?? pd.dimensionWidthCm,
     dimensionHeightCm: v2.dimensionHeightCm ?? pd.dimensionHeightCm,
+    itemsPerBox: v2.itemsPerBox ?? null,
+    boxWeightGrams: v2.boxWeightGrams ?? 0,
     quantity,
   };
 };
 
 module.exports = {
   aggregateParcel,
+  aggregateParcelForQuotation,
+  expandItemIntoBoxes,
+  expandCartIntoBoxes,
   parcelDataFromListing,
 };

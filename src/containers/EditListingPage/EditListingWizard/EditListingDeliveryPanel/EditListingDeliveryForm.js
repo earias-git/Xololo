@@ -478,6 +478,45 @@ export const EditListingDeliveryForm = props => (
                     </div>
                   );
                 })()}
+                {/* XOLOLO 2026-12-03 — PR 2 ADR-008 cálculo: capacidad
+                    por caja + peso del cartón. Opcionales; vacío =
+                    comportamiento clásico (1 unidad por caja virtual,
+                    0g de cartón). Útil para sellers que venden por lote
+                    (artesanías de mayoreo, viveros con nochebuenas, etc.)
+                    para que el carrito grande no apile 100 alturas
+                    falsas y sobrecotice. */}
+                <div className={css.xoloBoxCapacityPanel}>
+                  <div className={css.xoloBoxCapacityHeader}>
+                    📦 Capacidad por caja <span className={css.xoloBoxCapacityOpt}>opcional</span>
+                  </div>
+                  <p className={css.xoloBoxCapacityHelp}>
+                    Si vendes por lote, declara cuántas piezas caben en una caja de envío.
+                    Al pedir 50 piezas, el motor usa el número correcto de cajas en vez de apilar
+                    altura falsa.
+                  </p>
+                  <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                    <FieldTextInput
+                      id={`${formId}.xoloItemsPerBox`}
+                      name="xololoMethods.skydropxCarrier.itemsPerBox"
+                      className={css.input}
+                      type="number"
+                      min="1"
+                      step="1"
+                      label="Piezas por caja"
+                      placeholder="Ej. 10"
+                    />
+                    <FieldTextInput
+                      id={`${formId}.xoloBoxWeight`}
+                      name="xololoMethods.skydropxCarrier.boxWeightGrams"
+                      className={css.input}
+                      type="number"
+                      min="0"
+                      step="1"
+                      label="Peso del cartón vacío (g)"
+                      placeholder="Ej. 500"
+                    />
+                  </div>
+                </div>
                 <FieldCheckbox
                   id={`${formId}.xoloSellerCovers`}
                   name="xololoMethods.skydropxCarrier.sellerCoversShipping"

@@ -29,7 +29,11 @@ const {
   SkydropxQuoteError,
   SkydropxTimeoutError,
 } = require('../api-util/skydropx');
-const { aggregateParcel, parcelDataFromListing } = require('../api-util/cartShipping');
+const {
+  aggregateParcel,
+  aggregateParcelForQuotation,
+  parcelDataFromListing,
+} = require('../api-util/cartShipping');
 const { getIntegrationSdk } = require('../api-util/integrationSdk');
 
 const validateDestination = dest => {
@@ -163,20 +167,29 @@ module.exports = async (req, res) => {
       });
     }
 
-    // 5) Armar el parcel agregado. Si sólo hay primary → un item; si hay
-    // carrito → aggregateParcel apila alturas + suma pesos + max largo/ancho.
+    // 5) Armar el parcel agregado. PR 2 ADR-008 cálculo: ahora respeta
+    // itemsPerBox declarado por el seller — si está, el motor expande
+    // qty en N cajas reales (no apila N unidades en altura falsa) y
+    // luego hace stacking del array de cajas. Si no está declarado,
+    // comportamiento clásico. Fallback silencioso a aggregateParcel
+    // legacy si el nuevo motor lanza por algún edge case.
     const parcelItems = [
       parcelDataFromListing(listing, primaryQty),
       ...additionalListings.map((l, i) => parcelDataFromListing(l, additionalCartRaw[i].quantity)),
     ];
     let parcel;
     try {
-      parcel = aggregateParcel(parcelItems);
+      parcel = aggregateParcelForQuotation(parcelItems);
     } catch (e) {
-      return res.status(409).json({
-        error: 'listing_incomplete',
-        details: e.message,
-      });
+      // Si la expansión falla (ej. itemsPerBox corrupto), intenta legacy.
+      try {
+        parcel = aggregateParcel(parcelItems);
+      } catch (e2) {
+        return res.status(409).json({
+          error: 'listing_incomplete',
+          details: e2.message,
+        });
+      }
     }
 
     // 6) XOLOLO Fase 2: calcular valor declarado para seguro.

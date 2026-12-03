@@ -39,7 +39,7 @@ const {
   SkydropxQuoteError,
   SkydropxTimeoutError,
 } = require('../api-util/skydropx');
-const { aggregateParcel } = require('../api-util/cartShipping');
+const { aggregateParcel, expandCartIntoBoxes } = require('../api-util/cartShipping');
 const { sendEventNotifications } = require('../api-util/notifications');
 const { buildTxContext } = require('../api-util/notifications/context');
 const { readLineItemQty } = require('../api-util/lineItemMoney');
@@ -253,14 +253,22 @@ module.exports = async (req, res) => {
     );
     const primaryQty = Math.max(1, readLineItemQty(primaryLine));
 
+    // XOLOLO PR 2 cálculo: leemos itemsPerBox + boxWeightGrams del
+    // listing v2 (xololoShippingMethods.skydropxCarrier). El snapshot
+    // xololoCart también los guarda — initiate-privileged los persiste
+    // en el momento de pago para que la guía los respete exactamente
+    // (si el seller cambió el valor después, usamos el del snapshot).
+    const listingSkV2 = listingPd.xololoShippingMethods?.skydropxCarrier || {};
     const parcelItems = [
       {
         listingId: listingId,
         title: listingTitle,
-        weightGrams: listingPd.weightGrams,
-        dimensionLengthCm: listingPd.dimensionLengthCm,
-        dimensionWidthCm: listingPd.dimensionWidthCm,
-        dimensionHeightCm: listingPd.dimensionHeightCm,
+        weightGrams: listingSkV2.weightGrams ?? listingPd.weightGrams,
+        dimensionLengthCm: listingSkV2.dimensionLengthCm ?? listingPd.dimensionLengthCm,
+        dimensionWidthCm: listingSkV2.dimensionWidthCm ?? listingPd.dimensionWidthCm,
+        dimensionHeightCm: listingSkV2.dimensionHeightCm ?? listingPd.dimensionHeightCm,
+        itemsPerBox: listingSkV2.itemsPerBox ?? null,
+        boxWeightGrams: listingSkV2.boxWeightGrams ?? 0,
         quantity: primaryQty,
       },
       ...(xCart?.items || []).map(i => ({
@@ -270,18 +278,50 @@ module.exports = async (req, res) => {
         dimensionLengthCm: i.dimensionLengthCm,
         dimensionWidthCm: i.dimensionWidthCm,
         dimensionHeightCm: i.dimensionHeightCm,
+        itemsPerBox: i.itemsPerBox ?? null,
+        boxWeightGrams: i.boxWeightGrams ?? 0,
         quantity: i.quantity,
       })),
     ];
 
+    // PR 2: si cualquier item tiene itemsPerBox > 1, generamos el array
+    // REAL de cajas con expandCartIntoBoxes y lo pasamos a Skydropx.
+    // Skydropx cobra por cada paquete, así que esto da la tarifa correcta
+    // (la guía es por caja, no por bulto apilado virtual).
+    //
+    // Si ningún item declaró itemsPerBox > 1 → comportamiento legacy:
+    // un único aggregatedParcel con stacking.
+    const hasPerBox = parcelItems.some(it => Number(it.itemsPerBox) > 1);
+    let parcelsToShip;
     let aggregatedParcel;
-    try {
-      aggregatedParcel = aggregateParcel(parcelItems);
-    } catch (e) {
-      return res.status(409).json({
-        error: 'cart_parcel_incomplete',
-        details: e.message,
-      });
+    if (hasPerBox) {
+      try {
+        const boxes = expandCartIntoBoxes(parcelItems);
+        parcelsToShip = boxes.map(b => ({
+          length: b.length,
+          width: b.width,
+          height: b.height,
+          weight: b.weight,
+        }));
+        // Mantenemos aggregatedParcel para el log / loss monitor del
+        // bulto equivalente — útil para auditoría.
+        aggregatedParcel = parcelsToShip[0];
+      } catch (e) {
+        return res.status(409).json({
+          error: 'cart_parcel_incomplete',
+          details: e.message,
+        });
+      }
+    } else {
+      try {
+        aggregatedParcel = aggregateParcel(parcelItems);
+        parcelsToShip = [aggregatedParcel];
+      } catch (e) {
+        return res.status(409).json({
+          error: 'cart_parcel_incomplete',
+          details: e.message,
+        });
+      }
     }
 
     // Suma el valor declarado (declared_value) para SOS: primary + carrito.
@@ -340,7 +380,7 @@ module.exports = async (req, res) => {
         phone: shippingDetails.phoneNumber || '5555555555',
         email: customer?.attributes?.email || 'comprador@xololo.mx',
       },
-      parcels: [aggregatedParcel],
+      parcels: parcelsToShip,
       declaredValue: declaredValueTotal,
       consignmentNoteContent,
     });

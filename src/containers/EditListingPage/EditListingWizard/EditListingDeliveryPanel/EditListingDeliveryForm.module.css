@@ -171,6 +171,38 @@
   color: var(--colorGrey700, var(--colorBlack));
 }
 
+/* XOLOLO 2026-12-03 — PR 2 panel capacidad por caja. */
+.xoloBoxCapacityPanel {
+  margin: 8px 0 16px;
+  padding: 12px 14px;
+  border-radius: 8px;
+  border: 1px dashed var(--colorGrey100);
+  background: var(--colorWhite);
+}
+
+.xoloBoxCapacityHeader {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--colorBlack);
+  margin-bottom: 4px;
+}
+
+.xoloBoxCapacityOpt {
+  font-size: 11px;
+  font-weight: 400;
+  color: var(--colorGrey500);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  margin-left: 6px;
+}
+
+.xoloBoxCapacityHelp {
+  margin: 0 0 10px 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--colorGrey500);
+}
+
 .submitButton {
   margin-top: auto;
   margin-bottom: 24px;
