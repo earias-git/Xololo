@@ -383,13 +383,15 @@ const getQuotationRates = async ({
       }
 
       // XOLOLO 2026-12-03 PR 4 hotfix: Skydropx cotizó UNA caja.
-      // Multiplicamos por boxCount (N cajas reales del envío) ANTES
-      // de aplicar el margen Xololo, así el margen se aplica sobre
-      // el total correcto y la firma HMAC refleja el precio final.
+      // Multiplicamos el shipping × boxCount (N cajas reales del envío)
+      // ANTES de aplicar el margen Xololo.
+      // IMPORTANTE: el seguro NO se multiplica. Skydropx cotiza el
+      // seguro sobre el declared_value TOTAL del envío que le pasamos
+      // (ej. $46,800 MXN); protege el envío completo una vez, no
+      // por caja individual.
       const perBoxNetMXN = Number(r.total);
       const skydropxTotalAllBoxes = perBoxNetMXN * boxCount;
-      const perBoxInsuranceMXN = insuranceCostReal;
-      const totalInsuranceAllBoxes = perBoxInsuranceMXN * boxCount;
+      const totalInsuranceAllBoxes = insuranceCostReal;
       // XOLOLO: pricing con SOS real (0 si el buyer no contrató seguro).
       const pricing = applyPricingPolicy(skydropxTotalAllBoxes, totalInsuranceAllBoxes);
       // XOLOLO Junta 2026-10-26: expone el total POST-margen Xololo del
