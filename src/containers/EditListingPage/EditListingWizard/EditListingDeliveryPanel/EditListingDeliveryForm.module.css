@@ -203,6 +203,43 @@
   color: var(--colorGrey500);
 }
 
+/* XOLOLO 2026-12-03 — PR 3 advertencias de límites de paquetería. */
+.xoloCarrierLimitWarnings {
+  margin-top: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.xoloCarrierLimitErr {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--colorFail, #e02424) 8%, var(--colorWhite));
+  color: var(--colorFail, #e02424);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.xoloCarrierLimitInfo {
+  margin: 0;
+  padding: 8px 10px;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--marketplaceColor) 8%, var(--colorWhite));
+  color: var(--colorBlack);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+@supports not (background: color-mix(in srgb, red, blue)) {
+  .xoloCarrierLimitErr {
+    background: #fdecec;
+  }
+  .xoloCarrierLimitInfo {
+    background: #efe8ff;
+  }
+}
+
 .submitButton {
   margin-top: auto;
   margin-bottom: 24px;

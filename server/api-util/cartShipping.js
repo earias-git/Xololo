@@ -28,6 +28,18 @@
 const FALLBACK_WEIGHT_KG = 0.1;
 const FALLBACK_DIM_CM = 1;
 
+// XOLOLO 2026-12-03 — PR 3 ADR-008 cálculo: límites duros de
+// paquetería MX. Umbrales conservadores bajo los reales de Skydropx
+// (~30 kg, ~150 cm en lado largo) para dar margen.
+//   - MAX_WEIGHT_KG_PER_BOX: si una caja excede, se subdivide
+//     automáticamente en N cajas de las mismas dimensiones pero
+//     con peso = peso_total / N.
+//   - MAX_LONGEST_SIDE_CM: si un lado excede, NO podemos subdividir
+//     físicamente (no vamos a cortar el producto). El motor devuelve
+//     error detallado para que el seller corrija la declaración.
+const MAX_WEIGHT_KG_PER_BOX = 25;
+const MAX_LONGEST_SIDE_CM = 120;
+
 // Valida que un item tenga peso + 3 dimensiones válidas. Devuelve null
 // si el item es cotizable, o un string con el motivo si no lo es.
 const invalidReason = item => {
@@ -95,6 +107,8 @@ const expandItemIntoBoxes = item => {
 
 // Expande TODOS los items del carrito en el array completo de cajas
 // reales. Útil para /shipments (createShipment acepta parcels[]).
+// Al final aplica enforceCarrierLimits para que ninguna caja exceda
+// los umbrales duros de paquetería MX.
 const expandCartIntoBoxes = items => {
   if (!Array.isArray(items) || items.length === 0) {
     throw new Error('expandCartIntoBoxes: items array vacío');
@@ -103,6 +117,54 @@ const expandCartIntoBoxes = items => {
   for (const item of items) {
     const boxes = expandItemIntoBoxes(item);
     for (const b of boxes) out.push(b);
+  }
+  return enforceCarrierLimits(out);
+};
+
+// XOLOLO 2026-12-03 — PR 3 ADR-008: red de seguridad post-expansión.
+// Si una caja excede MAX_WEIGHT_KG_PER_BOX, la subdivide en N cajas
+// de mismas dimensiones con peso = peso_total / N. Si algún lado
+// excede MAX_LONGEST_SIDE_CM, lanza porque no podemos partir el
+// producto físicamente (el seller debe corregir la declaración).
+//
+// @param {Array} boxes - [{length,width,height,weight,listingId,title,itemsInside}]
+// @returns {Array} - boxes dentro de límites
+const enforceCarrierLimits = boxes => {
+  const out = [];
+  for (const b of boxes) {
+    // 1) Validación dimensional: no partible.
+    const longest = Math.max(b.length, b.width, b.height);
+    if (longest > MAX_LONGEST_SIDE_CM) {
+      const label = b.title ? `"${b.title}"` : b.listingId || 'item';
+      throw new Error(
+        `enforceCarrierLimits: ${label} tiene un lado de ${longest}cm (máx ${MAX_LONGEST_SIDE_CM}cm). ` +
+          `Revisa las medidas del producto o usa Carga especializada en vez de Paquetería.`
+      );
+    }
+    // 2) Peso: subdivide si excede.
+    if (b.weight > MAX_WEIGHT_KG_PER_BOX) {
+      const splits = Math.ceil(b.weight / MAX_WEIGHT_KG_PER_BOX);
+      const weightPerSplit = Math.round((b.weight / splits) * 1000) / 1000;
+      // Items distribuidos equitativamente para el log/traza. No afecta
+      // el peso (Skydropx cobra por kg, no por unit count del label).
+      const itemsPerSplit = b.itemsInside
+        ? Math.ceil(b.itemsInside / splits)
+        : null;
+      for (let i = 0; i < splits; i += 1) {
+        out.push({
+          length: b.length,
+          width: b.width,
+          height: b.height,
+          weight: weightPerSplit,
+          listingId: b.listingId,
+          title: b.title,
+          itemsInside: itemsPerSplit,
+          splitFromOverweight: true,
+        });
+      }
+    } else {
+      out.push(b);
+    }
   }
   return out;
 };
@@ -197,5 +259,9 @@ module.exports = {
   aggregateParcelForQuotation,
   expandItemIntoBoxes,
   expandCartIntoBoxes,
+  enforceCarrierLimits,
   parcelDataFromListing,
+  // Expuestos para tests y para la UI de advertencia al seller.
+  MAX_WEIGHT_KG_PER_BOX,
+  MAX_LONGEST_SIDE_CM,
 };

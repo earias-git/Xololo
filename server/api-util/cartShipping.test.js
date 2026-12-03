@@ -6,6 +6,9 @@ const {
   aggregateParcelForQuotation,
   expandItemIntoBoxes,
   expandCartIntoBoxes,
+  enforceCarrierLimits,
+  MAX_WEIGHT_KG_PER_BOX,
+  MAX_LONGEST_SIDE_CM,
 } = require('./cartShipping');
 
 const jar = (overrides = {}) => ({
@@ -128,5 +131,82 @@ describe('aggregateParcel (legacy) — sin regresión', () => {
     const parcel = aggregateParcel([jar({ quantity: 5 })]);
     expect(parcel.height).toBe(200); // 40 * 5
     expect(parcel.weight).toBe(4); // 0.8 * 5
+  });
+});
+
+describe('enforceCarrierLimits — PR 3 red de seguridad', () => {
+  const box = (overrides = {}) => ({
+    length: 30,
+    width: 30,
+    height: 40,
+    weight: 10,
+    title: 'Box',
+    listingId: 'L1',
+    itemsInside: 1,
+    ...overrides,
+  });
+
+  test('cajas bajo umbrales pasan sin cambio', () => {
+    const out = enforceCarrierLimits([box({ weight: 20 })]);
+    expect(out).toHaveLength(1);
+    expect(out[0].weight).toBe(20);
+    expect(out[0].splitFromOverweight).toBeUndefined();
+  });
+
+  test('caja de 30 kg se divide en 2 de 15 kg', () => {
+    const out = enforceCarrierLimits([box({ weight: 30 })]);
+    expect(out).toHaveLength(2);
+    expect(out[0].weight).toBe(15);
+    expect(out[1].weight).toBe(15);
+    expect(out.every(b => b.splitFromOverweight === true)).toBe(true);
+    // Dimensiones no cambian al partir por peso
+    expect(out.every(b => b.length === 30 && b.width === 30 && b.height === 40)).toBe(true);
+  });
+
+  test('caja de 60 kg se divide en 3 de 20 kg (ceil(60/25)=3)', () => {
+    const out = enforceCarrierLimits([box({ weight: 60 })]);
+    expect(out).toHaveLength(3);
+    expect(out[0].weight).toBe(20);
+    expect(out[1].weight).toBe(20);
+    expect(out[2].weight).toBe(20);
+  });
+
+  test('caja con lado > 120 cm lanza error legible', () => {
+    expect(() => enforceCarrierLimits([box({ length: 150 })])).toThrow(/150cm.*máx 120cm/);
+    expect(() => enforceCarrierLimits([box({ title: 'Jarrón', length: 150 })])).toThrow(
+      /"Jarrón"/
+    );
+  });
+
+  test('array mixto: solo las excedentes se parten', () => {
+    const out = enforceCarrierLimits([
+      box({ weight: 10, title: 'A' }),
+      box({ weight: 30, title: 'B' }),
+      box({ weight: 5, title: 'C' }),
+    ]);
+    expect(out).toHaveLength(4); // 1 + 2 + 1
+    expect(out[0].title).toBe('A');
+    expect(out[0].weight).toBe(10);
+    expect(out[1].title).toBe('B');
+    expect(out[2].title).toBe('B');
+    expect(out[3].title).toBe('C');
+  });
+
+  test('expandCartIntoBoxes aplica enforce al final', () => {
+    // Caja llena de 30 piezas × 1kg + 500g cartón = 30.5 kg → debe partir.
+    const item = jar({
+      weightGrams: 1000,
+      quantity: 30,
+      itemsPerBox: 30,
+      boxWeightGrams: 500,
+    });
+    const boxes = expandCartIntoBoxes([item]);
+    expect(boxes.length).toBeGreaterThan(1);
+    expect(boxes.every(b => b.weight <= MAX_WEIGHT_KG_PER_BOX)).toBe(true);
+  });
+
+  test('constantes expuestas coinciden con las esperadas', () => {
+    expect(MAX_WEIGHT_KG_PER_BOX).toBe(25);
+    expect(MAX_LONGEST_SIDE_CM).toBe(120);
   });
 });

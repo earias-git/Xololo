@@ -23,6 +23,8 @@ import { municipiosByEstado } from '../../../../util/mxMunicipios';
 import {
   getVolumetricWeightKg,
   getChargeableWeightKg,
+  MAX_WEIGHT_KG_PER_BOX,
+  MAX_LONGEST_SIDE_CM,
 } from '../../../../util/xololoShippingMethods';
 
 // Import shared components
@@ -516,6 +518,45 @@ export const EditListingDeliveryForm = props => (
                       placeholder="Ej. 500"
                     />
                   </div>
+                  {/* XOLOLO 2026-12-03 — PR 3: advertencias si la
+                      declaración excede umbrales duros de paquetería.
+                      - Lado > 120cm: no partible, el seller debe
+                        corregir o usar Carga especializada.
+                      - Caja llena > 25 kg: se divide automáticamente
+                        en N guías al cotizar.
+                      Ambos se calculan desde los valores del form. */}
+                  {(() => {
+                    const skVals = xoloMethods.skydropxCarrier || {};
+                    const l = Number(skVals.dimensionLengthCm) || 0;
+                    const w = Number(skVals.dimensionWidthCm) || 0;
+                    const h = Number(skVals.dimensionHeightCm) || 0;
+                    const longest = Math.max(l, w, h);
+                    const wItemKg = Number(skVals.weightKg) || 0;
+                    const ipb = Number(skVals.itemsPerBox) || 1;
+                    const boxWkg = (Number(skVals.boxWeightGrams) || 0) / 1000;
+                    const fullBoxKg = wItemKg * ipb + boxWkg;
+                    const dimTooBig = longest > MAX_LONGEST_SIDE_CM;
+                    const weightOverThreshold = fullBoxKg > MAX_WEIGHT_KG_PER_BOX;
+                    if (!dimTooBig && !weightOverThreshold) return null;
+                    return (
+                      <div className={css.xoloCarrierLimitWarnings}>
+                        {dimTooBig ? (
+                          <p className={css.xoloCarrierLimitErr}>
+                            ⚠️ Un lado mide <strong>{longest} cm</strong>, el máximo de paquetería
+                            es {MAX_LONGEST_SIDE_CM} cm. Skydropx no podrá cotizar. Reduce las
+                            medidas o usa el método "Carga especializada".
+                          </p>
+                        ) : null}
+                        {weightOverThreshold ? (
+                          <p className={css.xoloCarrierLimitInfo}>
+                            ℹ️ Una caja llena pesaría <strong>{fullBoxKg.toFixed(2)} kg</strong>, por
+                            arriba del límite de {MAX_WEIGHT_KG_PER_BOX} kg por paquete. El motor la
+                            dividirá automáticamente en varias guías al cotizar.
+                          </p>
+                        ) : null}
+                      </div>
+                    );
+                  })()}
                 </div>
                 <FieldCheckbox
                   id={`${formId}.xoloSellerCovers`}

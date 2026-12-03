@@ -37,6 +37,11 @@ export const ALL_METHODS = [METHOD_PICKUP, METHOD_LOCAL_DELIVERY, METHOD_SKYDROP
 // dimensiones le ayuda a dimensionar la caja para bajar la tarifa.
 export const VOLUMETRIC_DIVISOR_CM3_PER_KG = 5000;
 
+// XOLOLO 2026-12-03 — PR 3: espejo cliente de los umbrales server
+// (cartShipping.js). Mantener sincronizado.
+export const MAX_WEIGHT_KG_PER_BOX = 25;
+export const MAX_LONGEST_SIDE_CM = 120;
+
 /**
  * Peso volumétrico en kg a partir de dimensiones en cm. Retorna null
  * si falta alguna dimensión o es ≤ 0.
