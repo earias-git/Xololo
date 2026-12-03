@@ -17,7 +17,7 @@
 //     actualizar el ADR y el motor.
 
 import React from 'react';
-import { Field } from 'react-final-form';
+import { Field, useForm } from 'react-final-form';
 import classNames from 'classnames';
 
 import { FormattedMessage, useIntl } from '../../../../util/reactIntl';
@@ -59,21 +59,31 @@ const errorCodeToMessageId = code => {
 };
 
 /**
- * Renderiza el preview del precio por unidad en vivo mientras
- * el seller tipea minQty/discount.
+ * XOLOLO 2026-12-03 — iteración UX:
+ * El seller piensa en precio por unidad, no en porcentaje de descuento.
+ * - Input visible: "Precio por unidad" en pesos (soporta decimales).
+ * - Campo persistido: `discountPct` (sigue siendo la fuente canónica
+ *   en publicData.pricingTiers, LOCKED en ADR-008).
+ * - Sync: al tipear precio, se calcula y actualiza el discountPct
+ *   invisible vía form.change(). Si el seller no ha definido precio
+ *   base (basePriceSubUnits=0), el input queda deshabilitado.
+ * - Hint derivado: "≈ 5% de descuento" debajo del input.
  */
-const TierPricePreview = ({ basePrice, discountPct, marketplaceCurrency, intl }) => {
-  if (!basePrice || !discountPct || discountPct < 1 || discountPct > 99) return null;
-  const effective = Math.round(basePrice * (100 - discountPct) / 100);
-  const money = new Money(effective, marketplaceCurrency);
-  return (
-    <span className={css.tierPreview}>
-      <FormattedMessage
-        id="EditListingPricingForm.pricingTiers.pricePerUnit"
-        values={{ price: formatMoney(intl, money) }}
-      />
-    </span>
-  );
+const pctFromUnitPrice = (basePriceSubUnits, unitPriceInPesos) => {
+  if (!basePriceSubUnits || basePriceSubUnits <= 0) return null;
+  const n = parseFloat(unitPriceInPesos);
+  if (Number.isNaN(n) || n <= 0) return null;
+  const baseInPesos = basePriceSubUnits / 100;
+  if (n >= baseInPesos) return null; // precio igual o mayor → no es descuento
+  const pct = Math.round((1 - n / baseInPesos) * 100);
+  if (pct < 1 || pct > 99) return null;
+  return pct;
+};
+
+const unitPriceFromPct = (basePriceSubUnits, pct) => {
+  if (!basePriceSubUnits || !pct || pct < 1 || pct > 99) return '';
+  const effectiveSubUnits = Math.round((basePriceSubUnits * (100 - pct)) / 100);
+  return (effectiveSubUnits / 100).toFixed(2);
 };
 
 const TierBlock = ({
@@ -88,10 +98,28 @@ const TierBlock = ({
   values,
   errorsByField,
 }) => {
+  const form = useForm();
   const enabled = !!values[enabledFieldName];
   const discountPct = parseIntOrNull(values[discountFieldName]);
   const minQtyError = errorsByField[`${tierKey}.minQty`];
   const discountError = errorsByField[`${tierKey}.discountPct`];
+
+  // Deriva el valor a mostrar en el input de precio desde el discountPct
+  // persistido. El seller ve pesos, el modelo guarda %.
+  const unitPriceDisplay = unitPriceFromPct(basePriceSubUnits, discountPct);
+  const hasBasePrice = basePriceSubUnits > 0;
+
+  const onUnitPriceChange = e => {
+    const raw = e.target.value;
+    if (!raw) {
+      form.change(discountFieldName, null);
+      return;
+    }
+    const pct = pctFromUnitPrice(basePriceSubUnits, raw);
+    // Siempre refleja el input; si no da un pct válido queda null y la
+    // validación en vivo mostrará el error.
+    form.change(discountFieldName, pct);
+  };
 
   return (
     <div className={classNames(css.tierBlock, enabled ? css.tierBlockActive : null)}>
@@ -139,26 +167,48 @@ const TierBlock = ({
             <FormattedMessage id="EditListingPricingForm.pricingTiers.unitsLabel" />
           </div>
           <div className={css.tierInputRow}>
-            <FormattedMessage id="EditListingPricingForm.pricingTiers.discountLabel" />
-            <FieldTextInput
-              id={discountFieldName}
-              name={discountFieldName}
-              className={css.tierNumberInput}
+            <FormattedMessage id="EditListingPricingForm.pricingTiers.unitPriceLabel" />
+            <span className={css.tierCurrencySymbol}>$</span>
+            <input
+              id={`${tierKey}_unitPrice`}
               type="number"
-              min="1"
-              max="99"
-              step="1"
-              inputMode="numeric"
-              placeholder="10"
+              min="0"
+              step="0.01"
+              inputMode="decimal"
+              className={classNames(css.tierNumberInput, css.tierUnitPriceInput)}
+              value={unitPriceDisplay}
+              onChange={onUnitPriceChange}
+              disabled={!hasBasePrice}
+              placeholder={
+                hasBasePrice
+                  ? unitPriceFromPct(basePriceSubUnits, 10) || '0.00'
+                  : '—'
+              }
             />
-            <span>%</span>
-            <TierPricePreview
-              basePrice={basePriceSubUnits}
-              discountPct={discountPct}
-              marketplaceCurrency={marketplaceCurrency}
-              intl={intl}
-            />
+            <span className={css.tierUnitSuffix}>
+              <FormattedMessage
+                id="EditListingPricingForm.pricingTiers.perUnitSuffix"
+                defaultMessage="/ unidad"
+              />
+            </span>
+            {discountPct ? (
+              <span className={css.tierDiscountHint}>
+                <FormattedMessage
+                  id="EditListingPricingForm.pricingTiers.discountHint"
+                  defaultMessage="≈ {pct}% de descuento"
+                  values={{ pct: discountPct }}
+                />
+              </span>
+            ) : null}
           </div>
+          {!hasBasePrice ? (
+            <p className={css.tierHelpInline}>
+              <FormattedMessage
+                id="EditListingPricingForm.pricingTiers.needBasePrice"
+                defaultMessage="Define primero el precio público arriba."
+              />
+            </p>
+          ) : null}
           {minQtyError ? (
             <p className={css.tierError}>
               <FormattedMessage id={errorCodeToMessageId(minQtyError)} />
@@ -169,6 +219,13 @@ const TierBlock = ({
               <FormattedMessage id={errorCodeToMessageId(discountError)} />
             </p>
           ) : null}
+          {/* Campo invisible: discountPct es la fuente canónica persistida
+              en publicData.pricingTiers. El input visible de arriba lo
+              deriva. Mantenemos el Field aquí para que Final Form lo tenga
+              registrado y los helpers (initialValues + submit) lo lean. */}
+          <Field name={discountFieldName}>
+            {({ input }) => <input type="hidden" {...input} value={input.value ?? ''} />}
+          </Field>
         </div>
       ) : null}
     </div>
