@@ -31,6 +31,49 @@ export const METHOD_SKYDROPX = 'skydropxCarrier';
 
 export const ALL_METHODS = [METHOD_PICKUP, METHOD_LOCAL_DELIVERY, METHOD_SKYDROPX, METHOD_FREIGHT];
 
+// XOLOLO 2026-12-03 — Peso volumétrico (divisor aéreo estándar
+// Skydropx MX = 5000 cm³/kg). Skydropx cobra el MAYOR entre peso
+// real y peso volumétrico. Exponerlo al seller al capturar
+// dimensiones le ayuda a dimensionar la caja para bajar la tarifa.
+export const VOLUMETRIC_DIVISOR_CM3_PER_KG = 5000;
+
+/**
+ * Peso volumétrico en kg a partir de dimensiones en cm. Retorna null
+ * si falta alguna dimensión o es ≤ 0.
+ *
+ * @param {number|string} lengthCm
+ * @param {number|string} widthCm
+ * @param {number|string} heightCm
+ * @returns {number|null} kg (puede tener decimales), redondeado a 2
+ */
+export const getVolumetricWeightKg = (lengthCm, widthCm, heightCm) => {
+  const l = Number(lengthCm);
+  const w = Number(widthCm);
+  const h = Number(heightCm);
+  if (!Number.isFinite(l) || !Number.isFinite(w) || !Number.isFinite(h)) return null;
+  if (l <= 0 || w <= 0 || h <= 0) return null;
+  const kg = (l * w * h) / VOLUMETRIC_DIVISOR_CM3_PER_KG;
+  return Math.round(kg * 100) / 100;
+};
+
+/**
+ * Decide por cuál peso cobrará Skydropx: el mayor entre real y
+ * volumétrico. Útil para avisar al seller "vas a pagar X".
+ *
+ * @returns {{ chargeable: number, source: 'real' | 'volumetric' | null }}
+ */
+export const getChargeableWeightKg = (realKg, lengthCm, widthCm, heightCm) => {
+  const real = Number(realKg);
+  const vol = getVolumetricWeightKg(lengthCm, widthCm, heightCm);
+  const hasReal = Number.isFinite(real) && real > 0;
+  if (!hasReal && vol == null) return { chargeable: null, source: null };
+  if (!hasReal) return { chargeable: vol, source: 'volumetric' };
+  if (vol == null) return { chargeable: real, source: 'real' };
+  return vol > real
+    ? { chargeable: vol, source: 'volumetric' }
+    : { chargeable: real, source: 'real' };
+};
+
 const emptyConfig = () => ({
   pickup: { enabled: false, instructions: '' },
   // coverageStates: array de estados de MX donde el seller entrega.

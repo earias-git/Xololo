@@ -20,6 +20,10 @@ const integerKg = message => value => {
 };
 import { MX_STATES } from '../../../../util/mxStates';
 import { municipiosByEstado } from '../../../../util/mxMunicipios';
+import {
+  getVolumetricWeightKg,
+  getChargeableWeightKg,
+} from '../../../../util/xololoShippingMethods';
 
 // Import shared components
 import {
@@ -401,6 +405,79 @@ export const EditListingDeliveryForm = props => (
                     validate={required('Requerido.')}
                   />
                 </div>
+                {/* XOLOLO 2026-12-03 — PR 1 shipping cálculo: peso
+                    volumétrico en vivo. Skydropx cobra el MAYOR entre
+                    peso real y peso volumétrico (volumen / 5000).
+                    Hacerlo visible le ayuda al seller a dimensionar
+                    el empaque para bajar la tarifa. Cero cambio de
+                    persistencia ni del motor. */}
+                {(() => {
+                  const skVals = xoloMethods.skydropxCarrier || {};
+                  const vol = getVolumetricWeightKg(
+                    skVals.dimensionLengthCm,
+                    skVals.dimensionWidthCm,
+                    skVals.dimensionHeightCm
+                  );
+                  const realKg = Number(skVals.weightKg);
+                  const { chargeable, source } = getChargeableWeightKg(
+                    realKg,
+                    skVals.dimensionLengthCm,
+                    skVals.dimensionWidthCm,
+                    skVals.dimensionHeightCm
+                  );
+                  if (vol == null && !(Number.isFinite(realKg) && realKg > 0)) return null;
+                  const chargeableDisplay = chargeable != null ? chargeable.toFixed(2) : '—';
+                  return (
+                    <div className={css.xoloWeightVolumetricPanel}>
+                      <div className={css.xoloWeightVolumetricRow}>
+                        <span className={css.xoloWeightLabel}>Peso real</span>
+                        <span className={css.xoloWeightValue}>
+                          {Number.isFinite(realKg) && realKg > 0 ? `${realKg.toFixed(2)} kg` : '—'}
+                        </span>
+                      </div>
+                      <div className={css.xoloWeightVolumetricRow}>
+                        <span className={css.xoloWeightLabel}>Peso volumétrico</span>
+                        <span className={css.xoloWeightValue}>
+                          {vol != null ? `${vol.toFixed(2)} kg` : '—'}
+                          {vol != null ? (
+                            <span className={css.xoloWeightFormula}>
+                              {' '}
+                              ({Number(skVals.dimensionLengthCm) || 0}×
+                              {Number(skVals.dimensionWidthCm) || 0}×
+                              {Number(skVals.dimensionHeightCm) || 0} / 5000)
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      <div
+                        className={classNames(
+                          css.xoloWeightVolumetricRow,
+                          css.xoloWeightChargeableRow
+                        )}
+                      >
+                        <span className={css.xoloWeightLabel}>
+                          <strong>Skydropx cobra</strong>
+                        </span>
+                        <span className={css.xoloWeightChargeableValue}>
+                          <strong>{chargeableDisplay} kg</strong>
+                          {source ? (
+                            <span className={css.xoloWeightChargeableSource}>
+                              {' '}
+                              (el mayor:{' '}
+                              {source === 'volumetric' ? 'volumétrico' : 'real'})
+                            </span>
+                          ) : null}
+                        </span>
+                      </div>
+                      {source === 'volumetric' ? (
+                        <p className={css.xoloWeightHint}>
+                          💡 Tu caja genera un volumen alto. Si usas menos relleno o una caja más
+                          ajustada, el peso volumétrico baja y la tarifa también.
+                        </p>
+                      ) : null}
+                    </div>
+                  );
+                })()}
                 <FieldCheckbox
                   id={`${formId}.xoloSellerCovers`}
                   name="xololoMethods.skydropxCarrier.sellerCoversShipping"
