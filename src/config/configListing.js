@@ -452,5 +452,17 @@ export const enforceValidListingType = false;
 //
 // LOCKED (ADR-008): abrir estas listas exige ADR update + smoke test.
 // PR 3 iteración 2 (2026-12-03): switch OPF → artesanías.
-export const pricingTiersEnabledCategories = ['artesanias'];
+// PR C expansión (2026-12-03): +alimentos, +papeleria, +belleza, +mascotas.
+//   Son las categorías donde mayoreo es común (mermeladas por caja,
+//   regalos corporativos, venta a salones, croquetas por bulto).
+//   'plantas-y-flores' se agrega cuando PR A la cree.
+//   Fuera por diseño: moda (marginal), hogar (compras unitarias),
+//   tecnologia (serial), turismo (experiencia), wellness (unitario).
+export const pricingTiersEnabledCategories = [
+  'artesanias',
+  'alimentos',
+  'papeleria',
+  'belleza',
+  'mascotas',
+];
 export const pricingTiersEnabledCommunities = [];
