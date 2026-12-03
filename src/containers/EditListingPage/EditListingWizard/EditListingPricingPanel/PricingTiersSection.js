@@ -103,22 +103,57 @@ const TierBlock = ({
   const discountPct = parseIntOrNull(values[discountFieldName]);
   const minQtyError = errorsByField[`${tierKey}.minQty`];
   const discountError = errorsByField[`${tierKey}.discountPct`];
-
-  // Deriva el valor a mostrar en el input de precio desde el discountPct
-  // persistido. El seller ve pesos, el modelo guarda %.
-  const unitPriceDisplay = unitPriceFromPct(basePriceSubUnits, discountPct);
   const hasBasePrice = basePriceSubUnits > 0;
 
+  // XOLOLO 2026-12-03 — input de precio por unidad con estado local
+  // para evitar el bucle controlled: si el input estuviera controlado
+  // directamente por unitPriceFromPct(discountPct), al tipear dígitos
+  // intermedios (ej. "1" en un precio base de $1950) el pct resulta 99+
+  // → inválido → form se queda sin pct → unitPriceDisplay vuelve a ""
+  // → se borra lo que el user tipeó en ese mismo tick. Para resolverlo:
+  //   - Estado local `inputText` guarda exactamente lo tipeado.
+  //   - Solo sincronizamos desde el pct canónico cuando NO ha tipeado
+  //     el user (hidratación inicial / cambios externos al basePrice).
+  //   - Al tipear, actualizamos el pct solo si es válido; si no, lo
+  //     dejamos como estaba (el input mantiene lo tipeado para que el
+  //     user pueda seguir escribiendo dígitos).
+  //   - En blur normalizamos: input muestra el valor canónico del pct
+  //     (con decimales), sin ambigüedades.
+  const canonicalUnitPrice = unitPriceFromPct(basePriceSubUnits, discountPct);
+  const [inputText, setInputText] = React.useState(canonicalUnitPrice);
+  const userTypingRef = React.useRef(false);
+
+  React.useEffect(() => {
+    // Re-sync desde el pct cuando no está tipeando (hidratación inicial
+    // del form, o si el basePrice cambió desde fuera).
+    if (!userTypingRef.current) {
+      setInputText(canonicalUnitPrice);
+    }
+  }, [canonicalUnitPrice]);
+
   const onUnitPriceChange = e => {
+    userTypingRef.current = true;
     const raw = e.target.value;
+    setInputText(raw);
     if (!raw) {
       form.change(discountFieldName, null);
       return;
     }
     const pct = pctFromUnitPrice(basePriceSubUnits, raw);
-    // Siempre refleja el input; si no da un pct válido queda null y la
-    // validación en vivo mostrará el error.
-    form.change(discountFieldName, pct);
+    // Solo propaga el pct cuando es válido (1-99). Los dígitos
+    // intermedios no destruyen el pct ya guardado; permiten seguir
+    // tipeando sin que el input se auto-vacíe.
+    if (pct !== null) {
+      form.change(discountFieldName, pct);
+    }
+  };
+
+  const onUnitPriceBlur = () => {
+    userTypingRef.current = false;
+    // Al salir del input, normalizamos al valor canónico del pct. Si
+    // el usuario dejó algo inválido, el input muestra vacío (y la
+    // validación inline ya marca el error).
+    setInputText(unitPriceFromPct(basePriceSubUnits, discountPct));
   };
 
   return (
@@ -176,12 +211,14 @@ const TierBlock = ({
               step="0.01"
               inputMode="decimal"
               className={classNames(css.tierNumberInput, css.tierUnitPriceInput)}
-              value={unitPriceDisplay}
+              value={inputText || ''}
               onChange={onUnitPriceChange}
+              onBlur={onUnitPriceBlur}
               disabled={!hasBasePrice}
               placeholder={
                 hasBasePrice
-                  ? unitPriceFromPct(basePriceSubUnits, 10) || '0.00'
+                  ? unitPriceFromPct(basePriceSubUnits, tierKey === 'mayoreo' ? 15 : 5) ||
+                    '0.00'
                   : '—'
               }
             />
