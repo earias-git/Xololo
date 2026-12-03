@@ -65,24 +65,32 @@ describe('expandItemIntoBoxes — PR 2 qty-aware', () => {
   });
 });
 
-describe('aggregateParcelForQuotation — stacking del array de cajas', () => {
-  test('sin itemsPerBox: qty=25 apila altura como legacy (40*25=1000)', () => {
+describe('aggregateParcelForQuotation — PR 4 hotfix: una caja representativa', () => {
+  test('sin itemsPerBox: qty=25 devuelve UNA caja (40cm alto), weight = promedio', () => {
     const parcel = aggregateParcelForQuotation([jar({ quantity: 25 })]);
-    expect(parcel.height).toBe(1000);
-    expect(parcel.weight).toBeCloseTo(20, 2); // 25 * 0.8 (float)
+    // PR 4: ya NO se apila altura. Dim = una caja individual.
+    expect(parcel.height).toBe(40);
+    expect(parcel.length).toBe(25);
+    expect(parcel.width).toBe(25);
+    // weight = promedio = 0.8 kg (todas las "cajas" iguales de 1 pza)
+    expect(parcel.weight).toBeCloseTo(0.8, 2);
     expect(parcel.boxCount).toBe(25);
   });
 
-  test('itemsPerBox=10: qty=25 apila altura de 3 cajas (40*3=120)', () => {
+  test('itemsPerBox=10: qty=25 devuelve UNA caja de 40cm, weight = (8.5+8.5+4.5)/3', () => {
     const parcel = aggregateParcelForQuotation([
       jar({ quantity: 25, itemsPerBox: 10, boxWeightGrams: 500 }),
     ]);
-    expect(parcel.height).toBe(120); // 40 * 3 cajas
-    expect(parcel.weight).toBeCloseTo(21.5, 2); // 8.5 + 8.5 + 4.5
+    // Una sola caja de 25×25×40 (no apilada)
+    expect(parcel.height).toBe(40);
+    expect(parcel.length).toBe(25);
+    expect(parcel.width).toBe(25);
+    // weight promedio: 21.5 kg total / 3 cajas ≈ 7.17
+    expect(parcel.weight).toBeCloseTo(7.17, 1);
     expect(parcel.boxCount).toBe(3);
   });
 
-  test('carrito mixto respeta itemsPerBox por item', () => {
+  test('carrito mixto: dim max de cualquier box, weight promedio', () => {
     const parcel = aggregateParcelForQuotation([
       jar({ quantity: 25, itemsPerBox: 10, boxWeightGrams: 500 }),
       jar({
@@ -92,14 +100,15 @@ describe('aggregateParcelForQuotation — stacking del array de cajas', () => {
         dimensionLengthCm: 15,
         dimensionWidthCm: 15,
         dimensionHeightCm: 20,
-        itemsPerBox: null, // clásico
+        itemsPerBox: null,
       }),
     ]);
-    // 3 cajas de nochebuena (40cm c/u) + 3 cajas de figura (20cm c/u) = 180
-    expect(parcel.height).toBe(180);
-    // Max = jarron = 25
+    // max de las dims: jarrón 25×25×40, figura 15×15×20 → 25×25×40
     expect(parcel.length).toBe(25);
     expect(parcel.width).toBe(25);
+    expect(parcel.height).toBe(40);
+    // Total: 3 jar boxes (21.5 kg) + 3 figura boxes (0.9 kg) = 22.4 kg / 6 ≈ 3.73
+    expect(parcel.weight).toBeCloseTo(3.73, 1);
     expect(parcel.boxCount).toBe(6);
   });
 });

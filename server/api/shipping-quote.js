@@ -232,6 +232,10 @@ module.exports = async (req, res) => {
         ...(destination.reference ? { reference: String(destination.reference).trim() } : {}),
       },
       parcel,
+      // XOLOLO 2026-12-03 PR 4 hotfix: Skydropx cotiza UNA caja
+      // representativa (el parcel), y nosotros multiplicamos el
+      // rate.total × boxCount para reflejar el precio real de N guías.
+      boxCount: Number(parcel?.boxCount) || 1,
       insurance,
       declaredValue,
     });

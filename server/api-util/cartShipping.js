@@ -203,31 +203,40 @@ const aggregateParcel = items => {
   };
 };
 
-// XOLOLO PR 2 — combina expansión qty-aware + stacking de cajas para
-// cotización (/quotations espera parcel singular).
+// XOLOLO PR 4 hotfix 2026-12-03 — Skydropx /quotations acepta
+// parcel SINGULAR. El stacking vertical del PR 2 generaba bultos
+// virtuales irreales (ej. 6 cajas apiladas = 300cm de alto) que
+// Skydropx interpretaba como carga LTL y devolvía solo flete
+// especializado ($4K+).
 //
-// Paso 1: expande items → array de cajas reales respetando itemsPerBox.
-// Paso 2: hace stacking de esas cajas (max de l,w + suma de h + suma
-// de pesos). Con itemsPerBox declarado, h ya no se multiplica por
-// qty sino por número de cajas (mucho más realista).
+// Nueva estrategia: enviar UNA caja REPRESENTATIVA (dims = max
+// de las cajas, weight = promedio) + devolver boxCount para que
+// el endpoint multiplique el rate.total × boxCount antes de firmar
+// HMAC. Skydropx cotiza una caja real → paquetería normal → rate
+// realista. La guía al final pasa el array real a /shipments.
+//
+// Edge case: todas las cajas iguales (caso típico) → avg = exacto.
+// Carrito mixto → avg ponderado, aproximación razonable.
 const aggregateParcelForQuotation = items => {
   const boxes = expandCartIntoBoxes(items);
+  const boxCount = boxes.length;
   let maxLen = 0;
   let maxWid = 0;
-  let sumHei = 0;
-  let sumWeightKg = 0;
+  let maxHei = 0;
+  let totalWeightKg = 0;
   for (const b of boxes) {
     maxLen = Math.max(maxLen, b.length);
     maxWid = Math.max(maxWid, b.width);
-    sumHei += b.height;
-    sumWeightKg += b.weight;
+    maxHei = Math.max(maxHei, b.height);
+    totalWeightKg += b.weight;
   }
+  const avgWeight = boxCount > 0 ? totalWeightKg / boxCount : totalWeightKg;
   return {
     length: Math.max(maxLen, FALLBACK_DIM_CM),
     width: Math.max(maxWid, FALLBACK_DIM_CM),
-    height: Math.max(sumHei, FALLBACK_DIM_CM),
-    weight: Math.max(sumWeightKg, FALLBACK_WEIGHT_KG),
-    boxCount: boxes.length,
+    height: Math.max(maxHei, FALLBACK_DIM_CM),
+    weight: Math.max(avgWeight, FALLBACK_WEIGHT_KG),
+    boxCount,
   };
 };
 

@@ -254,7 +254,17 @@ const getAccessToken = async () => {
 //
 // from/to esperan: { postal_code, area_level1, area_level2, area_level3, country_code? }
 // parcel espera:  { length, width, height, weight } — cm y kg respectivamente.
-const getQuotationRates = async ({ from, to, parcel, insurance = false, declaredValue = 0 }) => {
+const getQuotationRates = async ({
+  from,
+  to,
+  parcel,
+  insurance = false,
+  declaredValue = 0,
+  // XOLOLO 2026-12-03 PR 4 hotfix: número de cajas reales del envío.
+  // Skydropx cotiza UNA caja representativa; el total se multiplica
+  // por boxCount para reflejar N guías reales antes de firmar HMAC.
+  boxCount = 1,
+}) => {
   const token = await getAccessToken();
 
   // XOLOLO Bug 2a: log del parcel + destino para poder auditar por qué
@@ -372,23 +382,34 @@ const getQuotationRates = async ({ from, to, parcel, insurance = false, declared
         }
       }
 
+      // XOLOLO 2026-12-03 PR 4 hotfix: Skydropx cotizó UNA caja.
+      // Multiplicamos por boxCount (N cajas reales del envío) ANTES
+      // de aplicar el margen Xololo, así el margen se aplica sobre
+      // el total correcto y la firma HMAC refleja el precio final.
+      const perBoxNetMXN = Number(r.total);
+      const skydropxTotalAllBoxes = perBoxNetMXN * boxCount;
+      const perBoxInsuranceMXN = insuranceCostReal;
+      const totalInsuranceAllBoxes = perBoxInsuranceMXN * boxCount;
       // XOLOLO: pricing con SOS real (0 si el buyer no contrató seguro).
-      const pricing = applyPricingPolicy(Number(r.total), insuranceCostReal);
+      const pricing = applyPricingPolicy(skydropxTotalAllBoxes, totalInsuranceAllBoxes);
       // XOLOLO Junta 2026-10-26: expone el total POST-margen Xololo del
       // seguro para que el breakdown pueda renderizarlo como línea
       // separada "shipping-insurance". Si no hay seguro = 0.
-      const insuranceTotalPublic = Number((insuranceCostReal * (1 + XOLOLO_MARGIN_PCT)).toFixed(2));
+      const insuranceTotalPublic = Number(
+        (totalInsuranceAllBoxes * (1 + XOLOLO_MARGIN_PCT)).toFixed(2)
+      );
       // Y el total de envío sin seguro (ya con margen) para la línea
       // "shipping-fee". shippingFee + insuranceTotal = totalPublico.
       const shippingFeePublic = Number((pricing.totalPublico - insuranceTotalPublic).toFixed(2));
 
       // XOLOLO Bug 2a: log del breakdown por rate para poder rastrear
-      // "por qué salió $X" — Skydropx neto + SOS + margen = precio público.
+      // "por qué salió $X" — Skydropx neto × boxes + SOS + margen = precio.
       // eslint-disable-next-line no-console
       console.log(
         `[skydropx.rate] ${r.provider_display_name} ${r.provider_service_name}: ` +
-          `skydropx=$${pricing.skydropxTotal} +SOS=$${pricing.sosInsurance} ` +
-          `+margin=$${pricing.xololoMargin} → público=$${pricing.totalPublico}` +
+          `skydropx=$${perBoxNetMXN}×${boxCount}=$${pricing.skydropxTotal} ` +
+          `+SOS=$${pricing.sosInsurance} +margin=$${pricing.xololoMargin} ` +
+          `→ público=$${pricing.totalPublico}` +
           (insurance ? ` | insurable=${r.insurable}` : ' | sin seguro')
       );
       return {
@@ -408,10 +429,16 @@ const getQuotationRates = async ({ from, to, parcel, insurance = false, declared
         dropoffOnly: isDropoffOnlyCarrier(r),
         pricing,
         // Para el flujo de guías públicas (#28): costo real del seguro
-        // que devolvió Skydropx. Null si no pedimos seguro o si la API
-        // no expuso el campo (caso edge, caemos a hardcoded).
+        // que devolvió Skydropx, YA multiplicado por boxCount (es el
+        // seguro total del envío con N cajas). Null si no pedimos
+        // seguro o si la API no expuso el campo (caso edge, caemos a
+        // hardcoded).
         insurable: r.insurable,
-        insuranceCostReal,
+        insuranceCostReal: totalInsuranceAllBoxes,
+        // XOLOLO 2026-12-03 PR 4 hotfix: número de cajas reales que
+        // el envío incluye. Al generar la guía se pasa el array real
+        // de esas N cajas a Skydropx /shipments.
+        boxCount,
         // XOLOLO Fase 2: true cuando pedimos seguro Y Skydropx devolvió
         // el costo real. Si false y pedimos seguro, el UI debe caer a
         // "sin seguro" y avisar al buyer que no se puede asegurar.
