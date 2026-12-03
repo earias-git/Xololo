@@ -87,13 +87,30 @@
   margin-top: 2px;
 }
 
+/* XOLOLO 2026-12-03 — ADR-008 fix de contraste:
+   el morado fuerte del accent dejaba texto gris ilegible sobre
+   fondo accent. Pasa a fondo muy claro + borde acento a la izquierda
+   para marcar la fila sin perder legibilidad WCAG AA. */
 .rowDiscount {
-  background: var(--marketplaceColorLight, transparent);
+  background: color-mix(in srgb, var(--marketplaceColor) 6%, var(--colorWhite));
+  box-shadow: inset 3px 0 0 0 var(--marketplaceColor);
+}
+
+.rowDiscount .colQty {
+  padding-left: 10px;
 }
 
 .rowDiscount .colSavings {
   color: var(--marketplaceColor);
-  font-weight: 600;
+  font-weight: 700;
+}
+
+/* Fallback para navegadores sin color-mix (Safari < 16.4). Produce un
+   morado muy claro aceptable sin depender de la variable del theme. */
+@supports not (background: color-mix(in srgb, red, blue)) {
+  .rowDiscount {
+    background: #f3eefd;
+  }
 }
 
 .noDiscount {
