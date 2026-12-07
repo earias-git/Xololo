@@ -1010,7 +1010,7 @@
   "SearchPage.searchError": "Search failed. Please try again.",
   "SeatsFilter.labelSelected": "Seats: {seatCount}",
   "SectionListings.genericErrorTitle": "Content temporarily unavailable",
-  "SectionPricingTiers.title": "Volume discounts",
+  "SectionPricingTiers.title": "Prices and volume discounts",
   "SectionPricingTiers.colQty": "Quantity",
   "SectionPricingTiers.colPrice": "Unit price",
   "SectionPricingTiers.colSavings": "Savings",
