@@ -131,8 +131,11 @@ const Hero = ({ community }) => {
 //
 // Único por slug. Se delega desde el render principal cuando
 // community.slug === 'opf'. Otras comunidades siguen usando <Hero/>.
+// XOLOLO 2026-12-07: envuelto en <a> para que el banner funcione
+// como botón → URL de la comunidad.
 const OpfBanner = ({ community }) => (
-  <section
+  <a
+    href={`/comunidad/${community.slug}`}
     className={css.opfBanner}
     role="banner"
     aria-label={`Banner de ${community.name}`}
@@ -214,7 +217,7 @@ const OpfBanner = ({ community }) => (
         ) : null}
       </div>
     </div>
-  </section>
+  </a>
 );
 
 const Bylaws = ({ community }) => {
@@ -360,9 +363,17 @@ const listingMatchesFilter = (listing, filterGroup) => {
   if (!filterGroup?.match) return false;
   const pd = listing?.attributes?.publicData || {};
   const m = filterGroup.match;
+  // XOLOLO 2026-12-07: soporte a arrays en level2/level3 para que un
+  // filtro pueda cubrir varias sub-categorías (ej. 'Árboles y
+  // temporada' = ['arboles', 'temporada']).
+  const matchesValue = (expected, actual) => {
+    if (expected == null) return true;
+    if (Array.isArray(expected)) return expected.includes(actual);
+    return expected === actual;
+  };
   if (m.categoryLevel1 && pd.categoryLevel1 !== m.categoryLevel1) return false;
-  if (m.categoryLevel2 && pd.categoryLevel2 !== m.categoryLevel2) return false;
-  if (m.categoryLevel3 && pd.categoryLevel3 !== m.categoryLevel3) return false;
+  if (!matchesValue(m.categoryLevel2, pd.categoryLevel2)) return false;
+  if (!matchesValue(m.categoryLevel3, pd.categoryLevel3)) return false;
   return true;
 };
 

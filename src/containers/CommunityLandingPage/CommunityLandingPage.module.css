@@ -388,6 +388,16 @@
   gap: 12px;
   align-items: center;
   text-align: left;
+  /* XOLOLO 2026-12-07: el banner es un <a>; resetear estilos de link. */
+  text-decoration: none;
+  cursor: pointer;
+  transition: background 150ms ease;
+}
+
+.opfBanner:hover,
+.opfBanner:focus-visible {
+  background: #f8faf7;
+  text-decoration: none;
 }
 
 @media (--viewportMedium) {

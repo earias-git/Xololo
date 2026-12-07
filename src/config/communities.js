@@ -53,48 +53,72 @@ const COMMUNITIES_SEED = [
     // (ver src/containers/CommunityLandingPage/communityFilterIcons.js).
     // El seed sigue siendo puro JSON para que server y client lo
     // compartan sin JSX.
+    // XOLOLO 2026-12-07 — matches actualizados tras PR A (categoría
+     // plantas-y-flores creada) y PR B (sub-cats verdes en servicios-pro).
+     // Antes apuntaban a 'hogar.jardineria', 'servicios.*' y
+     // 'alimentos.insumos-agricolas' que no existen en el CATEGORY_TREE
+     // nuevo → los chips no devolvían listings.
     filterGroups: [
       {
         id: 'plantas-ornamentales',
         label: 'Plantas ornamentales',
         iconId: 'leaf',
-        match: { categoryLevel1: 'hogar', categoryLevel2: 'jardineria' },
+        match: { categoryLevel1: 'plantas-y-flores', categoryLevel2: 'plantas_vivas' },
       },
       {
         id: 'flores-de-corte',
         label: 'Flores de corte',
         iconId: 'flower',
-        match: { categoryLevel1: 'hogar', categoryLevel2: 'flores-de-corte' },
+        match: { categoryLevel1: 'plantas-y-flores', categoryLevel2: 'flores' },
+      },
+      {
+        id: 'arreglos-florales',
+        label: 'Arreglos florales',
+        iconId: 'bouquet',
+        match: { categoryLevel1: 'plantas-y-flores', categoryLevel2: 'arreglos_florales' },
+      },
+      {
+        id: 'arboles-y-temporada',
+        label: 'Árboles y temporada',
+        iconId: 'tree',
+        // Dos subcats del mismo level1 → el match acepta array en level2.
+        match: {
+          categoryLevel1: 'plantas-y-flores',
+          categoryLevel2: ['arboles', 'temporada'],
+        },
+      },
+      {
+        id: 'insumos-y-herramientas',
+        label: 'Insumos y herramientas',
+        iconId: 'vial',
+        match: {
+          categoryLevel1: 'plantas-y-flores',
+          categoryLevel2: ['insumos', 'herramientas_verdes', 'macetas_accesorios'],
+        },
       },
       {
         id: 'servicios-jardineria',
         label: 'Jardinería',
         iconId: 'scissors',
-        match: { categoryLevel1: 'servicios', categoryLevel2: 'jardineria' },
+        match: { categoryLevel1: 'servicios-pro', categoryLevel2: 'jardineria' },
       },
       {
         id: 'servicios-arboricultura',
         label: 'Arboricultura',
         iconId: 'tree',
-        match: { categoryLevel1: 'servicios', categoryLevel2: 'arboricultura' },
+        match: { categoryLevel1: 'servicios-pro', categoryLevel2: 'arboricultura' },
       },
       {
         id: 'servicios-floristeria',
-        label: 'Floristería',
+        label: 'Floristería (servicios)',
         iconId: 'bouquet',
-        match: { categoryLevel1: 'servicios', categoryLevel2: 'floristeria' },
+        match: { categoryLevel1: 'servicios-pro', categoryLevel2: 'floristeria_srv' },
       },
       {
-        id: 'servicios-agricultura',
-        label: 'Agricultura y horticultura',
+        id: 'cursos-talleres',
+        label: 'Cursos y talleres',
         iconId: 'tractor',
-        match: { categoryLevel1: 'servicios', categoryLevel2: 'agricultura' },
-      },
-      {
-        id: 'insumos-agricolas',
-        label: 'Insumos agrícolas',
-        iconId: 'vial',
-        match: { categoryLevel1: 'alimentos', categoryLevel2: 'insumos-agricolas' },
+        match: { categoryLevel1: 'servicios-pro', categoryLevel2: 'cursos_talleres' },
       },
     ],
     seoKeywords: [
