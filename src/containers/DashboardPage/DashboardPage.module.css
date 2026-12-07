@@ -843,3 +843,328 @@
   white-space: nowrap;
   flex: 0 0 auto;
 }
+
+/* XOLOLO 2026-12-07 — PR 2 Enviar Presupuesto. */
+.quotesRoot {
+  padding: 16px 0;
+}
+
+.quotesHeader {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 16px;
+}
+
+.quotesTitle {
+  font-size: 22px;
+  margin: 0 0 6px 0;
+  color: var(--colorBlack);
+}
+
+.quotesSub {
+  margin: 0;
+  color: var(--colorGrey500);
+  font-size: 14px;
+  line-height: 1.5;
+  max-width: 640px;
+}
+
+.quotesNewBtn {
+  padding: 10px 18px;
+  background: var(--marketplaceColor);
+  color: #fff;
+  border: none;
+  border-radius: 8px;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 14px;
+  white-space: nowrap;
+}
+
+.quotesNewBtn:hover {
+  background: var(--marketplaceColorDark, var(--marketplaceColor));
+}
+
+.quotesGate {
+  padding: 24px;
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 8px;
+  color: #78350f;
+  max-width: 640px;
+}
+
+.quotesGate h2 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+}
+
+.quotesLoading {
+  display: flex;
+  justify-content: center;
+  padding: 32px 0;
+}
+
+.quotesError,
+.quotesEmpty {
+  padding: 24px;
+  color: var(--colorGrey500);
+  text-align: center;
+}
+
+.quotesTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin-top: 8px;
+  font-size: 14px;
+}
+
+.quotesTable th {
+  text-align: left;
+  padding: 10px 8px;
+  border-bottom: 2px solid var(--colorGrey100);
+  color: var(--colorGrey500);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+}
+
+.quoteCell {
+  padding: 12px 8px;
+  border-bottom: 1px solid var(--colorGrey100);
+  vertical-align: top;
+}
+
+.quoteCellSub {
+  font-size: 12px;
+  color: var(--colorGrey500);
+  margin-top: 2px;
+}
+
+.quoteActions {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.quoteBtn {
+  padding: 6px 10px;
+  background: var(--colorGrey50);
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  font-size: 12px;
+  color: var(--colorBlack);
+  cursor: pointer;
+  text-decoration: none;
+  display: inline-block;
+}
+
+.quoteBtn:hover {
+  background: var(--colorGrey100);
+}
+
+.quoteBtnDanger {
+  color: #dc2626;
+  border-color: #fca5a5;
+}
+
+/* --- Wizard modal --- */
+
+.quoteWizardOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.5);
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px;
+  overflow-y: auto;
+}
+
+.quoteWizard {
+  background: #fff;
+  border-radius: 12px;
+  width: 100%;
+  max-width: 820px;
+  max-height: 90vh;
+  display: flex;
+  flex-direction: column;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.25);
+}
+
+.quoteWizardHead {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 16px 24px;
+  border-bottom: 1px solid var(--colorGrey100);
+}
+
+.quoteWizardHead h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.quoteWizardClose {
+  background: none;
+  border: none;
+  font-size: 24px;
+  cursor: pointer;
+  color: var(--colorGrey500);
+}
+
+.quoteWizardBody {
+  padding: 16px 24px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+}
+
+.quoteWizardSection {
+  margin-bottom: 20px;
+}
+
+.quoteWizardSection h4 {
+  margin: 0 0 10px 0;
+  font-size: 15px;
+  color: var(--colorBlack);
+}
+
+.quoteWizardSection label {
+  display: block;
+  font-size: 13px;
+  color: var(--colorGrey500);
+  margin-bottom: 10px;
+}
+
+.quoteWizardSection input,
+.quoteWizardSection select,
+.quoteWizardSection textarea {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  font-size: 14px;
+  color: var(--colorBlack);
+  margin-top: 4px;
+}
+
+.quoteWizardGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 12px;
+}
+
+.quoteWizardItem {
+  display: grid;
+  grid-template-columns: 2fr 1fr 2fr 1fr auto;
+  gap: 8px;
+  align-items: flex-end;
+  padding: 10px;
+  background: var(--colorGrey50);
+  border-radius: 6px;
+  margin-bottom: 8px;
+}
+
+.quoteWizardItemTotal {
+  font-weight: 600;
+  text-align: right;
+  padding-bottom: 8px;
+}
+
+.quoteWizardItemRemove {
+  background: none;
+  border: 1px solid var(--colorGrey100);
+  color: var(--colorFail, #dc2626);
+  width: 32px;
+  height: 32px;
+  border-radius: 6px;
+  cursor: pointer;
+  font-size: 18px;
+  align-self: flex-end;
+  margin-bottom: 4px;
+}
+
+.quoteWizardItemRemove:disabled {
+  color: var(--colorGrey300);
+  cursor: not-allowed;
+}
+
+.quoteWizardItemDiscountRow {
+  display: flex;
+  gap: 6px;
+}
+
+.quoteWizardItemDiscountRow select {
+  flex: 1;
+}
+
+.quoteWizardItemDiscountRow input {
+  width: 80px;
+  flex-shrink: 0;
+}
+
+.quoteWizardAddItem {
+  padding: 8px 14px;
+  background: transparent;
+  border: 1px dashed var(--colorGrey300, #cbd5e1);
+  border-radius: 6px;
+  font-size: 13px;
+  color: var(--colorGrey700, var(--colorBlack));
+  cursor: pointer;
+  margin-top: 6px;
+}
+
+.quoteWizardTotals {
+  display: flex;
+  gap: 24px;
+  justify-content: flex-end;
+  padding-top: 12px;
+  border-top: 1px dashed var(--colorGrey100);
+  font-size: 14px;
+}
+
+.quoteWizardError {
+  padding: 10px 12px;
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: 6px;
+  color: #991b1b;
+  font-size: 13px;
+  margin-bottom: 12px;
+}
+
+.quoteWizardFoot {
+  padding: 16px 24px;
+  border-top: 1px solid var(--colorGrey100);
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.quoteWizardCancel {
+  padding: 10px 16px;
+  background: #fff;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  font-weight: 500;
+  cursor: pointer;
+}
+
+.quoteWizardSubmit {
+  padding: 10px 18px;
+  background: var(--marketplaceColor);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.quoteWizardSubmit:disabled {
+  background: var(--colorGrey300, #cbd5e1);
+  cursor: not-allowed;
+}

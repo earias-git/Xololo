@@ -1,0 +1,544 @@
+// XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 2 UI seller.
+//
+// Wizard inline (modal) para crear un presupuesto nuevo.
+// 5 secciones en single-page:
+//   1. Datos del cliente (name, empresa, cargo, email, phone, razón, RFC)
+//   2. Items (autocomplete listings propios + qty + descuento por item)
+//   3. Descuento general
+//   4. Entrega (método + si Skydropx peso+dim)
+//   5. TTL + notas
+// Botón "Crear" → POST /api/quotes/create → cierra + refresca lista.
+
+import React, { useEffect, useMemo, useState } from 'react';
+
+import { apiBaseUrl } from '../../util/api';
+import { IconSpinner } from '../../components';
+import { formatSubunitsAsMxn } from './dashboardUtils';
+
+import css from './DashboardPage.module.css';
+
+const TTL_OPTIONS = [3, 7, 15, 30];
+const DELIVERY_METHODS = [
+  { key: 'pickup', label: 'Recoger con el vendedor' },
+  { key: 'localDelivery', label: 'Entrega local (precio fijo)' },
+  { key: 'skydropxCarrier', label: 'Paquetería (Skydropx, se cotiza al checkout)' },
+  { key: 'freight', label: 'Carga especializada / flete (precio fijo)' },
+];
+
+const fetchMyListings = async () => {
+  // Reusamos el endpoint de promote-listings que ya trae los listings
+  // publicados del seller (con título, precio, imagen).
+  const res = await fetch(`${apiBaseUrl()}/api/seller-promo-listings`, {
+    credentials: 'include',
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || 'fetch_failed');
+  return data.listings || data || [];
+};
+
+const emptyItem = () => ({
+  listingId: '',
+  quantity: 1,
+  itemDiscount: null,
+  snapshot: null,
+});
+
+const QuoteWizard = ({ onClose, onCreated }) => {
+  const [listings, setListings] = useState([]);
+  const [loadingListings, setLoadingListings] = useState(true);
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+
+  // Form state.
+  const [buyerMeta, setBuyerMeta] = useState({
+    name: '',
+    company: '',
+    position: '',
+    email: '',
+    phone: '',
+    razonSocial: '',
+    rfc: '',
+  });
+  const [items, setItems] = useState([emptyItem()]);
+  const [generalDiscount, setGeneralDiscount] = useState({ kind: '', value: '' });
+  const [delivery, setDelivery] = useState({ method: 'pickup' });
+  const [ttlDays, setTtlDays] = useState(7);
+  const [notes, setNotes] = useState('');
+
+  useEffect(() => {
+    (async () => {
+      try {
+        const ls = await fetchMyListings();
+        setListings(Array.isArray(ls) ? ls : []);
+      } catch (e) {
+        setError(e.message || 'listings_fetch_failed');
+      } finally {
+        setLoadingListings(false);
+      }
+    })();
+  }, []);
+
+  const listingById = useMemo(() => {
+    const map = {};
+    for (const l of listings) {
+      const id = l.id?.uuid || l.id || l.listingId;
+      if (id) map[id] = l;
+    }
+    return map;
+  }, [listings]);
+
+  const updateItem = (idx, patch) => {
+    setItems(prev => prev.map((it, i) => (i === idx ? { ...it, ...patch } : it)));
+  };
+  const addItem = () => setItems(prev => [...prev, emptyItem()]);
+  const removeItem = idx => setItems(prev => prev.filter((_, i) => i !== idx));
+
+  const totals = useMemo(() => {
+    let subtotal = 0;
+    const lineTotals = items.map(it => {
+      const l = listingById[it.listingId];
+      const unit = Number(l?.attributes?.price?.amount || l?.price?.amount || 0);
+      const qty = Math.max(1, Number(it.quantity) || 1);
+      let lineTotal = unit * qty;
+      if (it.itemDiscount?.kind === 'percentage' && it.itemDiscount.value > 0) {
+        lineTotal = Math.round(lineTotal * (1 - Number(it.itemDiscount.value) / 100));
+      } else if (it.itemDiscount?.kind === 'fixed_mxn_subunits') {
+        lineTotal = Math.max(0, lineTotal - Number(it.itemDiscount.value));
+      }
+      subtotal += lineTotal;
+      return lineTotal;
+    });
+    let total = subtotal;
+    if (generalDiscount.kind === 'percentage' && generalDiscount.value > 0) {
+      total = Math.round(total * (1 - Number(generalDiscount.value) / 100));
+    } else if (generalDiscount.kind === 'fixed_mxn_subunits' && generalDiscount.value > 0) {
+      total = Math.max(0, total - Number(generalDiscount.value));
+    }
+    return { subtotal, total, lineTotals };
+  }, [items, generalDiscount, listingById]);
+
+  const buildPayload = () => {
+    const payload = {
+      items: items
+        .filter(it => it.listingId && Number(it.quantity) > 0)
+        .map(it => ({
+          listingId: it.listingId,
+          quantity: Math.max(1, Math.floor(Number(it.quantity))),
+          itemDiscount:
+            it.itemDiscount?.kind && Number(it.itemDiscount.value) > 0
+              ? {
+                  kind: it.itemDiscount.kind,
+                  value: Number(it.itemDiscount.value),
+                }
+              : null,
+          snapshot: (() => {
+            const l = listingById[it.listingId];
+            if (!l) return null;
+            return {
+              title: l.attributes?.title || l.title || null,
+              unitPriceSubUnits: Number(l.attributes?.price?.amount || l.price?.amount || 0),
+            };
+          })(),
+        })),
+      generalDiscount:
+        generalDiscount.kind && Number(generalDiscount.value) > 0
+          ? { kind: generalDiscount.kind, value: Number(generalDiscount.value) }
+          : null,
+      buyerMeta,
+      delivery,
+      ttlDays: Number(ttlDays),
+      notes: notes.trim() || null,
+    };
+    return payload;
+  };
+
+  const onSubmit = async e => {
+    e.preventDefault();
+    setError(null);
+    setSubmitting(true);
+    try {
+      const res = await fetch(`${apiBaseUrl()}/api/quotes/create`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(buildPayload()),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        setError(
+          data.error === 'quote_feature_gated'
+            ? 'Tu plan actual no incluye envío de presupuestos.'
+            : data.error === 'invalid_input'
+            ? 'Faltan datos: ' +
+              (data.details || []).map(d => `${d.field} (${d.code})`).join(', ')
+            : data.error || 'create_failed'
+        );
+        return;
+      }
+      onCreated?.();
+    } catch (err) {
+      setError(err.message || 'create_failed');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className={css.quoteWizardOverlay} role="dialog" aria-modal="true">
+      <form className={css.quoteWizard} onSubmit={onSubmit}>
+        <header className={css.quoteWizardHead}>
+          <h3>Nuevo presupuesto</h3>
+          <button type="button" className={css.quoteWizardClose} onClick={onClose}>
+            ×
+          </button>
+        </header>
+        <div className={css.quoteWizardBody}>
+          {/* 1. Datos del cliente */}
+          <section className={css.quoteWizardSection}>
+            <h4>1. Datos del cliente</h4>
+            <div className={css.quoteWizardGrid}>
+              <label>
+                Nombre *
+                <input
+                  type="text"
+                  value={buyerMeta.name}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, name: e.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Empresa
+                <input
+                  type="text"
+                  value={buyerMeta.company}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, company: e.target.value })}
+                />
+              </label>
+              <label>
+                Cargo
+                <input
+                  type="text"
+                  value={buyerMeta.position}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, position: e.target.value })}
+                />
+              </label>
+              <label>
+                Email
+                <input
+                  type="email"
+                  value={buyerMeta.email}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, email: e.target.value })}
+                />
+              </label>
+              <label>
+                Teléfono (WhatsApp)
+                <input
+                  type="tel"
+                  value={buyerMeta.phone}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, phone: e.target.value })}
+                />
+              </label>
+              <label>
+                Razón social
+                <input
+                  type="text"
+                  value={buyerMeta.razonSocial}
+                  onChange={e => setBuyerMeta({ ...buyerMeta, razonSocial: e.target.value })}
+                />
+              </label>
+              <label>
+                RFC
+                <input
+                  type="text"
+                  value={buyerMeta.rfc}
+                  onChange={e =>
+                    setBuyerMeta({ ...buyerMeta, rfc: e.target.value.toUpperCase() })
+                  }
+                  maxLength={13}
+                />
+              </label>
+            </div>
+          </section>
+
+          {/* 2. Items */}
+          <section className={css.quoteWizardSection}>
+            <h4>2. Productos y servicios</h4>
+            {loadingListings ? (
+              <IconSpinner />
+            ) : (
+              <>
+                {items.map((it, idx) => {
+                  const selected = listingById[it.listingId];
+                  const unit = Number(
+                    selected?.attributes?.price?.amount || selected?.price?.amount || 0
+                  );
+                  return (
+                    <div key={idx} className={css.quoteWizardItem}>
+                      <label className={css.quoteWizardItemListing}>
+                        Producto o servicio
+                        <select
+                          value={it.listingId}
+                          onChange={e => updateItem(idx, { listingId: e.target.value })}
+                        >
+                          <option value="">— Elegir —</option>
+                          {listings.map(l => {
+                            const id = l.id?.uuid || l.id || l.listingId;
+                            const title = l.attributes?.title || l.title || id;
+                            const p = Number(l.attributes?.price?.amount || l.price?.amount || 0);
+                            return (
+                              <option key={id} value={id}>
+                                {title} — {formatSubunitsAsMxn(p)}
+                              </option>
+                            );
+                          })}
+                        </select>
+                      </label>
+                      <label className={css.quoteWizardItemQty}>
+                        Cantidad
+                        <input
+                          type="number"
+                          min="1"
+                          value={it.quantity}
+                          onChange={e => updateItem(idx, { quantity: Number(e.target.value) })}
+                        />
+                      </label>
+                      <label className={css.quoteWizardItemDiscount}>
+                        Descuento
+                        <div className={css.quoteWizardItemDiscountRow}>
+                          <select
+                            value={it.itemDiscount?.kind || ''}
+                            onChange={e =>
+                              updateItem(idx, {
+                                itemDiscount: e.target.value
+                                  ? { kind: e.target.value, value: it.itemDiscount?.value || 0 }
+                                  : null,
+                              })
+                            }
+                          >
+                            <option value="">Sin descuento</option>
+                            <option value="percentage">% sobre precio</option>
+                            <option value="fixed_mxn_subunits">$ fijo (centavos)</option>
+                          </select>
+                          {it.itemDiscount ? (
+                            <input
+                              type="number"
+                              min="0"
+                              step={
+                                it.itemDiscount.kind === 'percentage' ? '0.1' : '1'
+                              }
+                              value={it.itemDiscount.value || ''}
+                              onChange={e =>
+                                updateItem(idx, {
+                                  itemDiscount: {
+                                    ...it.itemDiscount,
+                                    value: Number(e.target.value),
+                                  },
+                                })
+                              }
+                            />
+                          ) : null}
+                        </div>
+                      </label>
+                      <div className={css.quoteWizardItemTotal}>
+                        {unit > 0 ? formatSubunitsAsMxn(totals.lineTotals[idx] || 0) : '—'}
+                      </div>
+                      <button
+                        type="button"
+                        className={css.quoteWizardItemRemove}
+                        onClick={() => removeItem(idx)}
+                        disabled={items.length <= 1}
+                        aria-label="Eliminar item"
+                      >
+                        ×
+                      </button>
+                    </div>
+                  );
+                })}
+                <button type="button" className={css.quoteWizardAddItem} onClick={addItem}>
+                  + Agregar item
+                </button>
+              </>
+            )}
+          </section>
+
+          {/* 3. Descuento general */}
+          <section className={css.quoteWizardSection}>
+            <h4>3. Descuento general (opcional)</h4>
+            <div className={css.quoteWizardItemDiscountRow}>
+              <select
+                value={generalDiscount.kind || ''}
+                onChange={e =>
+                  setGeneralDiscount({
+                    kind: e.target.value,
+                    value: generalDiscount.value || 0,
+                  })
+                }
+              >
+                <option value="">Sin descuento</option>
+                <option value="percentage">% sobre subtotal</option>
+                <option value="fixed_mxn_subunits">$ fijo (centavos)</option>
+              </select>
+              {generalDiscount.kind ? (
+                <input
+                  type="number"
+                  min="0"
+                  step={generalDiscount.kind === 'percentage' ? '0.1' : '1'}
+                  value={generalDiscount.value || ''}
+                  onChange={e =>
+                    setGeneralDiscount({
+                      ...generalDiscount,
+                      value: Number(e.target.value),
+                    })
+                  }
+                />
+              ) : null}
+            </div>
+          </section>
+
+          {/* 4. Entrega */}
+          <section className={css.quoteWizardSection}>
+            <h4>4. Método de entrega</h4>
+            <label>
+              Método
+              <select
+                value={delivery.method}
+                onChange={e => setDelivery({ method: e.target.value })}
+              >
+                {DELIVERY_METHODS.map(m => (
+                  <option key={m.key} value={m.key}>
+                    {m.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            {delivery.method === 'localDelivery' || delivery.method === 'freight' ? (
+              <label>
+                Precio (centavos) *
+                <input
+                  type="number"
+                  min="0"
+                  step="1"
+                  value={delivery.priceSubunits || ''}
+                  onChange={e =>
+                    setDelivery({
+                      method: delivery.method,
+                      priceSubunits: Number(e.target.value),
+                    })
+                  }
+                  required
+                />
+              </label>
+            ) : null}
+            {delivery.method === 'skydropxCarrier' ? (
+              <div className={css.quoteWizardGrid}>
+                <label>
+                  Peso (kg) *
+                  <input
+                    type="number"
+                    min="0.1"
+                    step="0.1"
+                    value={delivery.weightKg || ''}
+                    onChange={e =>
+                      setDelivery({ ...delivery, weightKg: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Largo (cm) *
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={delivery.lengthCm || ''}
+                    onChange={e =>
+                      setDelivery({ ...delivery, lengthCm: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Ancho (cm) *
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={delivery.widthCm || ''}
+                    onChange={e =>
+                      setDelivery({ ...delivery, widthCm: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </label>
+                <label>
+                  Alto (cm) *
+                  <input
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={delivery.heightCm || ''}
+                    onChange={e =>
+                      setDelivery({ ...delivery, heightCm: Number(e.target.value) })
+                    }
+                    required
+                  />
+                </label>
+              </div>
+            ) : null}
+          </section>
+
+          {/* 5. Validez y notas */}
+          <section className={css.quoteWizardSection}>
+            <h4>5. Validez y notas</h4>
+            <label>
+              Vigencia del presupuesto
+              <select value={ttlDays} onChange={e => setTtlDays(Number(e.target.value))}>
+                {TTL_OPTIONS.map(d => (
+                  <option key={d} value={d}>
+                    {d} días
+                  </option>
+                ))}
+              </select>
+            </label>
+            <label>
+              Notas / introducción (opcional)
+              <textarea
+                rows={3}
+                value={notes}
+                onChange={e => setNotes(e.target.value)}
+                placeholder="Estimado cliente, le enviamos el presupuesto..."
+              />
+            </label>
+          </section>
+
+          {/* Totales */}
+          <section className={`${css.quoteWizardSection} ${css.quoteWizardTotals}`}>
+            <div>
+              Subtotal: <strong>{formatSubunitsAsMxn(totals.subtotal)}</strong>
+            </div>
+            <div>
+              Total (sin envío): <strong>{formatSubunitsAsMxn(totals.total)}</strong>
+            </div>
+          </section>
+
+          {error ? <div className={css.quoteWizardError}>{error}</div> : null}
+        </div>
+
+        <footer className={css.quoteWizardFoot}>
+          <button type="button" onClick={onClose} className={css.quoteWizardCancel}>
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={submitting}
+            className={css.quoteWizardSubmit}
+          >
+            {submitting ? 'Creando...' : 'Crear presupuesto'}
+          </button>
+        </footer>
+      </form>
+    </div>
+  );
+};
+
+export default QuoteWizard;

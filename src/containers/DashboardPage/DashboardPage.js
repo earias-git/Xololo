@@ -13,6 +13,7 @@ import DashboardSalesView from './DashboardSalesView';
 import DashboardProductsView from './DashboardProductsView';
 import DashboardReportsView from './DashboardReportsView';
 import DashboardPromoteView from './DashboardPromoteView';
+import DashboardQuotesView from './DashboardQuotesView';
 import DashboardTeamView from './DashboardTeamView';
 import PendingInvitesBanner from './PendingInvitesBanner';
 
@@ -37,6 +38,11 @@ const SECTIONS = [
   { key: 'ventas', label: 'Ventas', requires: PERMISSIONS.FINANCE },
   { key: 'productos', label: 'Productos', requires: PERMISSIONS.LISTINGS_EDIT },
   { key: 'promote', label: 'Xololear', requires: PERMISSIONS.PROMOTE },
+  // XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 2.
+  // Reusamos LISTINGS_EDIT: el colaborador que puede editar el
+  // catálogo puede armar presupuestos. Gate real (casual + plan
+  // activo) vive en el componente y server-side.
+  { key: 'presupuestos', label: 'Enviar presupuesto', requires: PERMISSIONS.LISTINGS_EDIT },
   { key: 'reportes', label: 'Reportes', requires: PERMISSIONS.FINANCE },
   { key: 'equipo', label: 'Equipo', requires: PERMISSIONS.TEAM },
 ];
@@ -138,6 +144,8 @@ const DashboardPage = () => {
             <DashboardProductsView />
           ) : activeSection === 'promote' ? (
             <DashboardPromoteView />
+          ) : activeSection === 'presupuestos' ? (
+            <DashboardQuotesView />
           ) : activeSection === 'reportes' ? (
             <DashboardReportsView />
           ) : activeSection === 'equipo' ? (
