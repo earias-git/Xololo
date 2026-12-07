@@ -44,6 +44,8 @@ const generateShippingGuide = require('./api/generate-shipping-guide');
 const uploadSosPhoto = require('./api/upload-sos-photo');
 const uploadLegalDoc = require('./api/upload-legal-doc');
 const sellerLegalDocs = require('./api/seller-legal-docs');
+// XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 1 backbone.
+const quotes = require('./api/quotes');
 const adminLegalDocs = require('./api/admin-legal-docs');
 const adminTaxReviews = require('./api/admin-tax-reviews');
 const adminCheck = require('./api/admin-check');
@@ -256,6 +258,14 @@ router.post('/upload-legal-doc', uploadLegalDoc);
 // GET status propio (personType + docs con su status) / POST fija personType.
 router.get('/seller-legal-docs', sellerLegalDocs);
 router.post('/seller-legal-docs', bodyParser.json(), sellerLegalDocs);
+
+// XOLOLO 2026-12-07 — Enviar Presupuesto (quotes).
+router.post('/quotes/create', bodyParser.json(), quotes.create);
+router.get('/quotes/mine', quotes.mine);
+router.get('/quotes/public/:token', quotes.publicByToken);
+router.post('/quotes/accept/:token', bodyParser.json(), quotes.accept);
+router.post('/quotes/revoke', bodyParser.json(), quotes.revoke);
+router.post('/quotes/send-email', bodyParser.json(), quotes.sendEmail);
 // Admin: cola de revisión + aprobar/rechazar un documento.
 // XOLOLO 2026-10-27: todo /admin/* comparte rate-limit ops. Login y
 // bootstrap tienen el bucket auth adicional (más estricto).
