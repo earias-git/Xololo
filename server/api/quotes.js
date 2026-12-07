@@ -199,12 +199,30 @@ const accept = async (req, res) => {
       acceptedBy: buyerId,
     };
     await updateQuote(accepted);
+
+    // XOLOLO 2026-12-07 — PR 4: construir checkoutUrl apuntando al
+    // primary item del presupuesto + ?quote=TOKEN. CheckoutPage (PR 4
+    // Parte 2) leerá el token, armará additionalCartItems con los
+    // extras, y pasará orderData.xololoQuoteToken a initiate-privileged.
+    // Server-side se recalcula el descuento desde la quote real
+    // (ver quotesDiscount.js) para evitar manipulación del cliente.
+    const primary = accepted.items?.[0];
+    let checkoutUrl = null;
+    if (primary?.listingId) {
+      // Slug del listing: si el snapshot lo trae, lo usamos; sino
+      // placeholder genérico (routing acepta cualquier slug — Sharetribe
+      // resuelve por id).
+      const slug = primary.snapshot?.slug || 'presupuesto';
+      checkoutUrl = `/l/${encodeURIComponent(slug)}/${encodeURIComponent(
+        primary.listingId
+      )}/checkout?quote=${encodeURIComponent(accepted.token)}`;
+    }
+
     return sendJson(res, 200, {
       ok: true,
       id: accepted.id,
       token: accepted.token,
-      // PR 4 hará cheque: construir la tx y regresar el txId.
-      checkoutUrl: null,
+      checkoutUrl,
     });
   } catch (e) {
     // eslint-disable-next-line no-console

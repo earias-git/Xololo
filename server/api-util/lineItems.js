@@ -563,6 +563,28 @@ exports.transactionLineItems = (
         }
       : null;
 
+  // XOLOLO 2026-12-07 — PR 4 Feature Enviar Presupuesto: descuento
+  // del presupuesto como line item negativo. El monto viene YA computado
+  // server-side desde la quote (ver api/initiate-privileged.js), para
+  // garantizar que el cliente no puede manipularlo.
+  //
+  // Se aplica a customer y provider (reduce ambos pagos; afecta directamente
+  // el payout del seller, es su concesión comercial). La comisión Xololo
+  // (3.6% a.2 + cargo plano $14 + comisión casual si aplica) ya se calculó
+  // sobre commissionOrder ANTES de agregar este descuento — es la decisión
+  // locked: el seller absorbe el 100% del descuento, Xololo cobra sobre el
+  // precio lista. Cambiar esto requeriría recalcular todo el commissionOrder.
+  const quoteDiscountSubunits = Number(orderData?.xololoQuoteDiscountSubunits) || 0;
+  const quoteDiscountLineItem =
+    quoteDiscountSubunits > 0
+      ? {
+          code: 'line-item/quote-discount',
+          unitPrice: new Money(-quoteDiscountSubunits, currency),
+          quantity: 1,
+          includeFor: ['customer', 'provider'],
+        }
+      : null;
+
   // Let's keep the base price (order) as first line item and provider and customer commissions as last.
   // Note: the order matters only if OrderBreakdown component doesn't recognize line-item.
   //
@@ -573,6 +595,7 @@ exports.transactionLineItems = (
     order,
     ...additionalOrderLineItems,
     ...extraLineItems,
+    ...(quoteDiscountLineItem ? [quoteDiscountLineItem] : []),
     ...getProviderCommissionMaybe(
       { percentage: PROVIDER_COMMISSION_PERCENTAGE },
       commissionOrder,
