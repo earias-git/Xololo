@@ -1,0 +1,519 @@
+// XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 3 vista pública.
+//
+// Hoja membretada para el buyer. URL pública /presupuesto/:token.
+// - Fetch GET /api/quotes/public/:token (marca viewed server-side).
+// - Botón "Imprimir" (window.print()) con CSS print-friendly.
+// - CTA "Aceptar y comprar":
+//     · si user logged in → POST /api/quotes/accept/:token.
+//     · si NO logged in → modal signup express inline (reusa auth.duck
+//       signup() que ya crea user + login en Sharetribe).
+//
+// Cobro real (construir tx Sharetribe con lineItems + descuento) vive
+// en PR 4. Este PR solo transita la quote a 'accepted'.
+
+import React, { useEffect, useState } from 'react';
+import { useParams } from 'react-router-dom';
+import { useDispatch, useSelector } from 'react-redux';
+import { Helmet } from 'react-helmet-async';
+
+import { apiBaseUrl } from '../../util/api';
+import { isScrollingDisabled } from '../../ducks/ui.duck';
+import { signup } from '../../ducks/auth.duck';
+import { Page, LayoutSingleColumn, IconSpinner } from '../../components';
+import TopbarContainer from '../TopbarContainer/TopbarContainer';
+import FooterContainer from '../FooterContainer/FooterContainer';
+
+import css from './QuotePublicPage.module.css';
+
+const formatMxn = subUnits => {
+  const n = Number(subUnits) / 100;
+  return new Intl.NumberFormat('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+  }).format(Number.isFinite(n) ? n : 0);
+};
+
+const formatDate = iso => {
+  if (!iso) return '—';
+  return new Date(iso).toLocaleDateString('es-MX', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+};
+
+const deliveryLabel = method => {
+  switch (method) {
+    case 'pickup':
+      return 'Recoger con el vendedor';
+    case 'localDelivery':
+      return 'Entrega local';
+    case 'skydropxCarrier':
+      return 'Paquetería (Skydropx)';
+    case 'freight':
+      return 'Carga especializada / flete';
+    default:
+      return method;
+  }
+};
+
+const computeLineTotals = quote => {
+  // El shape de quote tiene items con snapshot.unitPriceSubUnits.
+  // Si no hay snapshot (listing muy viejo), cae a 0 — PR 4 re-resuelve
+  // el precio real contra el listing live al aceptar.
+  let subtotal = 0;
+  const lineTotals = quote.items.map(it => {
+    const unit = Number(it.snapshot?.unitPriceSubUnits || 0);
+    const qty = Math.max(1, Number(it.quantity) || 1);
+    let lineTotal = unit * qty;
+    if (it.itemDiscount?.kind === 'percentage' && it.itemDiscount.value > 0) {
+      lineTotal = Math.round(lineTotal * (1 - Number(it.itemDiscount.value) / 100));
+    } else if (it.itemDiscount?.kind === 'fixed_mxn_subunits') {
+      lineTotal = Math.max(0, lineTotal - Number(it.itemDiscount.value));
+    }
+    subtotal += lineTotal;
+    return lineTotal;
+  });
+  let total = subtotal;
+  let generalDiscountAmount = 0;
+  if (quote.generalDiscount?.kind === 'percentage' && quote.generalDiscount.value > 0) {
+    generalDiscountAmount = Math.round(total * (Number(quote.generalDiscount.value) / 100));
+    total = total - generalDiscountAmount;
+  } else if (
+    quote.generalDiscount?.kind === 'fixed_mxn_subunits' &&
+    quote.generalDiscount.value > 0
+  ) {
+    generalDiscountAmount = Math.min(total, Number(quote.generalDiscount.value));
+    total = total - generalDiscountAmount;
+  }
+  return { subtotal, total, lineTotals, generalDiscountAmount };
+};
+
+// ----------------------------------------------------------------------
+// Signup express inline. Email + nombre + password + phone → signup()
+// de auth.duck crea user y loguea. Al éxito, el componente cierra el
+// modal y hace click en "aceptar" automáticamente.
+// ----------------------------------------------------------------------
+const SignupExpressModal = ({ onClose, onSuccess, initialEmail, initialName, initialPhone }) => {
+  const dispatch = useDispatch();
+  const [email, setEmail] = useState(initialEmail || '');
+  const [name, setName] = useState(initialName || '');
+  const [phone, setPhone] = useState(initialPhone || '');
+  const [password, setPassword] = useState('');
+  const [submitting, setSubmitting] = useState(false);
+  const [error, setError] = useState(null);
+
+  const onSubmit = async e => {
+    e.preventDefault();
+    setError(null);
+    if (!email || !password || password.length < 8) {
+      setError('Email requerido y contraseña mínimo 8 caracteres.');
+      return;
+    }
+    const [firstName, ...rest] = (name || '').trim().split(/\s+/);
+    const lastName = rest.join(' ') || firstName || 'Buyer';
+    setSubmitting(true);
+    try {
+      await dispatch(
+        signup({
+          email,
+          password,
+          firstName: firstName || 'Buyer',
+          lastName,
+          protectedData: phone ? { phoneNumber: phone } : {},
+        })
+      );
+      onSuccess?.();
+    } catch (err) {
+      setError(
+        err?.apiErrors?.[0]?.title ||
+          err?.message ||
+          'No pudimos crear tu cuenta. Revisa tu correo e intenta de nuevo.'
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div className={css.signupOverlay} role="dialog" aria-modal="true">
+      <form className={css.signupModal} onSubmit={onSubmit}>
+        <h3>Crear cuenta para aceptar</h3>
+        <p className={css.signupSubtitle}>
+          Solo necesitamos tus datos básicos para poder procesar tu pedido y enviarte confirmación.
+        </p>
+        <label>
+          Email *
+          <input
+            type="email"
+            value={email}
+            onChange={e => setEmail(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Nombre completo *
+          <input
+            type="text"
+            value={name}
+            onChange={e => setName(e.target.value)}
+            required
+          />
+        </label>
+        <label>
+          Teléfono (WhatsApp)
+          <input
+            type="tel"
+            value={phone}
+            onChange={e => setPhone(e.target.value)}
+          />
+        </label>
+        <label>
+          Contraseña * (mínimo 8 caracteres)
+          <input
+            type="password"
+            value={password}
+            onChange={e => setPassword(e.target.value)}
+            minLength={8}
+            required
+          />
+        </label>
+        {error ? <div className={css.signupError}>{error}</div> : null}
+        <div className={css.signupActions}>
+          <button type="button" className={css.signupCancel} onClick={onClose}>
+            Cancelar
+          </button>
+          <button type="submit" disabled={submitting} className={css.signupSubmit}>
+            {submitting ? 'Creando...' : 'Crear cuenta y aceptar'}
+          </button>
+        </div>
+      </form>
+    </div>
+  );
+};
+
+// ----------------------------------------------------------------------
+// QuotePublicPage
+// ----------------------------------------------------------------------
+const QuotePublicPage = () => {
+  const { token } = useParams();
+  const scrollingDisabled = useSelector(isScrollingDisabled);
+  const currentUser = useSelector(state => state.user?.currentUser);
+  const isLogged = !!currentUser?.id;
+
+  const [quote, setQuote] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState(null);
+  const [accepting, setAccepting] = useState(false);
+  const [showSignup, setShowSignup] = useState(false);
+
+  useEffect(() => {
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch(`${apiBaseUrl()}/api/quotes/public/${token}`, {
+          credentials: 'include',
+        });
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          const msg =
+            data.error === 'revoked'
+              ? 'Este presupuesto fue revocado por el vendedor.'
+              : data.error === 'not_found'
+              ? 'No encontramos este presupuesto. Verifica el enlace.'
+              : data.error || 'No pudimos cargar el presupuesto.';
+          if (active) setError(msg);
+        } else if (active) {
+          setQuote(data.quote);
+        }
+      } catch (e) {
+        if (active) setError(e.message || 'network_error');
+      } finally {
+        if (active) setLoading(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
+  }, [token]);
+
+  const doAccept = async () => {
+    setAccepting(true);
+    try {
+      const res = await fetch(`${apiBaseUrl()}/api/quotes/accept/${token}`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        alert(
+          data.error === 'expired'
+            ? 'El presupuesto expiró. Pide uno nuevo al vendedor.'
+            : data.error === 'revoked'
+            ? 'El vendedor revocó este presupuesto.'
+            : data.error === 'already_accepted'
+            ? 'Este presupuesto ya fue aceptado previamente.'
+            : data.error || 'No pudimos aceptar el presupuesto.'
+        );
+        return;
+      }
+      // PR 4 construirá checkoutUrl. Por ahora redirige a inbox.
+      if (data.checkoutUrl) {
+        window.location.href = data.checkoutUrl;
+      } else {
+        alert(
+          '¡Presupuesto aceptado! El vendedor recibirá la notificación. Pronto te contactaremos para completar el pago.'
+        );
+        // Marcar el UI como accepted sin re-fetch para feedback inmediato.
+        setQuote(q => ({ ...q, status: 'accepted', acceptedAt: new Date().toISOString() }));
+      }
+    } finally {
+      setAccepting(false);
+    }
+  };
+
+  const handleAcceptClick = () => {
+    if (isLogged) {
+      doAccept();
+    } else {
+      setShowSignup(true);
+    }
+  };
+
+  // Al terminar signup express, auto-click aceptar.
+  const onSignupSuccess = async () => {
+    setShowSignup(false);
+    // Esperar 1 tick a que la session cookie se asiente.
+    setTimeout(() => doAccept(), 400);
+  };
+
+  const printHandler = () => {
+    if (typeof window !== 'undefined' && typeof window.print === 'function') window.print();
+  };
+
+  const renderBody = () => {
+    if (loading) {
+      return (
+        <div className={css.center}>
+          <IconSpinner />
+        </div>
+      );
+    }
+    if (error) {
+      return (
+        <div className={css.errorBox}>
+          <h2>No pudimos cargar el presupuesto</h2>
+          <p>{error}</p>
+        </div>
+      );
+    }
+    if (!quote) return null;
+
+    const totals = computeLineTotals(quote);
+    const seller = quote.legalSnapshot || {};
+    const isExpired = quote.status === 'expired';
+    const isAccepted = quote.status === 'accepted';
+    const canAccept = !isExpired && !isAccepted && quote.status !== 'revoked';
+
+    return (
+      <article className={css.paper}>
+        {/* Header: logo + razón social + dirección + validez */}
+        <header className={css.header}>
+          <div className={css.sellerBlock}>
+            {seller.logoUrl ? (
+              <img src={seller.logoUrl} alt={seller.displayName || 'Logo'} className={css.logo} />
+            ) : null}
+            <div>
+              <div className={css.sellerName}>
+                {seller.legalName || seller.displayName || 'Vendedor'}
+              </div>
+              {seller.rfc ? <div className={css.sellerLine}>RFC: {seller.rfc}</div> : null}
+              {seller.address?.street ? (
+                <div className={css.sellerLine}>
+                  {seller.address.street}
+                  {seller.address.city ? `, ${seller.address.city}` : ''}
+                  {seller.address.state ? `, ${seller.address.state}` : ''}
+                  {seller.address.postalCode ? ` C.P. ${seller.address.postalCode}` : ''}
+                </div>
+              ) : null}
+              <div className={css.sellerLine}>
+                {seller.phone ? `Tel: ${seller.phone}` : ''}
+                {seller.email ? (seller.phone ? ' · ' : '') + seller.email : ''}
+              </div>
+            </div>
+          </div>
+          <div className={css.metaBlock}>
+            <div className={css.metaTitle}>Presupuesto</div>
+            <div className={css.metaLine}>
+              Emitido: <strong>{formatDate(quote.createdAt)}</strong>
+            </div>
+            <div className={css.metaLine}>
+              Válido hasta:{' '}
+              <strong className={isExpired ? css.expired : ''}>
+                {formatDate(quote.expiresAt)}
+              </strong>
+            </div>
+            <div className={css.metaLine}>
+              Folio: <span className={css.mono}>{quote.id.slice(0, 8).toUpperCase()}</span>
+            </div>
+            {isAccepted ? <div className={css.acceptedBadge}>Aceptado</div> : null}
+            {isExpired ? <div className={css.expiredBadge}>Expirado</div> : null}
+          </div>
+        </header>
+
+        {/* Buyer */}
+        <section className={css.buyerSection}>
+          <h3 className={css.sectionTitle}>Para</h3>
+          <div>{quote.buyerMeta?.name || '—'}</div>
+          {quote.buyerMeta?.company ? <div>{quote.buyerMeta.company}</div> : null}
+          {quote.buyerMeta?.position ? (
+            <div className={css.muted}>{quote.buyerMeta.position}</div>
+          ) : null}
+          {quote.buyerMeta?.email ? (
+            <div className={css.muted}>{quote.buyerMeta.email}</div>
+          ) : null}
+          {quote.buyerMeta?.phone ? (
+            <div className={css.muted}>{quote.buyerMeta.phone}</div>
+          ) : null}
+          {quote.buyerMeta?.razonSocial || quote.buyerMeta?.rfc ? (
+            <div className={css.muted}>
+              {quote.buyerMeta.razonSocial || ''}
+              {quote.buyerMeta.rfc ? ` · RFC ${quote.buyerMeta.rfc}` : ''}
+            </div>
+          ) : null}
+        </section>
+
+        {/* Notas / intro */}
+        {quote.notes ? (
+          <section className={css.notes}>
+            <p>{quote.notes}</p>
+          </section>
+        ) : null}
+
+        {/* Items */}
+        <section>
+          <h3 className={css.sectionTitle}>Concepto</h3>
+          <table className={css.itemsTable}>
+            <thead>
+              <tr>
+                <th>Descripción</th>
+                <th className={css.cellRight}>Cantidad</th>
+                <th className={css.cellRight}>Precio unidad</th>
+                <th className={css.cellRight}>Descuento</th>
+                <th className={css.cellRight}>Subtotal</th>
+              </tr>
+            </thead>
+            <tbody>
+              {quote.items.map((it, idx) => {
+                const title = it.snapshot?.title || `Producto ${it.listingId}`;
+                const unit = Number(it.snapshot?.unitPriceSubUnits || 0);
+                const d = it.itemDiscount;
+                const discLabel = d
+                  ? d.kind === 'percentage'
+                    ? `-${d.value}%`
+                    : `-${formatMxn(d.value)}`
+                  : '—';
+                return (
+                  <tr key={idx}>
+                    <td>{title}</td>
+                    <td className={css.cellRight}>{it.quantity}</td>
+                    <td className={css.cellRight}>{formatMxn(unit)}</td>
+                    <td className={css.cellRight}>{discLabel}</td>
+                    <td className={css.cellRight}>{formatMxn(totals.lineTotals[idx] || 0)}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </section>
+
+        {/* Totales */}
+        <section className={css.totalsBlock}>
+          <div className={css.totalsRow}>
+            <span>Subtotal</span>
+            <span>{formatMxn(totals.subtotal)}</span>
+          </div>
+          {totals.generalDiscountAmount > 0 ? (
+            <div className={css.totalsRow}>
+              <span>Descuento general</span>
+              <span>-{formatMxn(totals.generalDiscountAmount)}</span>
+            </div>
+          ) : null}
+          <div className={`${css.totalsRow} ${css.totalsTotal}`}>
+            <span>Total (sin envío)</span>
+            <span>{formatMxn(totals.total)}</span>
+          </div>
+          <div className={css.deliveryNote}>
+            Entrega: <strong>{deliveryLabel(quote.delivery?.method)}</strong>
+            {quote.delivery?.method === 'skydropxCarrier'
+              ? ' · costo se cotiza al confirmar tu dirección en checkout'
+              : quote.delivery?.priceSubunits
+              ? ` · ${formatMxn(quote.delivery.priceSubunits)}`
+              : ''}
+          </div>
+        </section>
+
+        {/* Footer legal */}
+        <footer className={css.footer}>
+          <div className={css.footerLegal}>
+            <div>
+              <strong>{seller.legalName || seller.displayName}</strong>
+              {seller.rfc ? ` · RFC ${seller.rfc}` : ''}
+            </div>
+            {seller.address?.street ? (
+              <div>
+                {seller.address.street}
+                {seller.address.city ? `, ${seller.address.city}` : ''}
+                {seller.address.state ? `, ${seller.address.state}` : ''}
+              </div>
+            ) : null}
+          </div>
+          <div className={css.footerXololo}>🛡️ Xololo compra segura · xololo.mx</div>
+        </footer>
+
+        {/* Acciones (no se imprimen) */}
+        <div className={css.actions} data-print-hide>
+          <button type="button" onClick={printHandler} className={css.actionBtn}>
+            Imprimir / Guardar PDF
+          </button>
+          {canAccept ? (
+            <button
+              type="button"
+              onClick={handleAcceptClick}
+              disabled={accepting}
+              className={css.actionBtnPrimary}
+            >
+              {accepting ? 'Procesando...' : 'Aceptar y comprar'}
+            </button>
+          ) : null}
+        </div>
+      </article>
+    );
+  };
+
+  return (
+    <Page title="Presupuesto" scrollingDisabled={scrollingDisabled}>
+      <Helmet>
+        <meta name="robots" content="noindex,nofollow" />
+      </Helmet>
+      <LayoutSingleColumn
+        topbar={<TopbarContainer />}
+        footer={<FooterContainer />}
+      >
+        <div className={css.pageRoot}>{renderBody()}</div>
+      </LayoutSingleColumn>
+      {showSignup ? (
+        <SignupExpressModal
+          initialEmail={quote?.buyerMeta?.email}
+          initialName={quote?.buyerMeta?.name}
+          initialPhone={quote?.buyerMeta?.phone}
+          onClose={() => setShowSignup(false)}
+          onSuccess={onSignupSuccess}
+        />
+      ) : null}
+    </Page>
+  );
+};
+
+export default QuotePublicPage;

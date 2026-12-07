@@ -1,0 +1,419 @@
+/* XOLOLO 2026-12-07 — PR 3: hoja membretada del presupuesto. */
+
+.pageRoot {
+  max-width: 920px;
+  margin: 32px auto;
+  padding: 0 16px 48px;
+}
+
+.center {
+  display: flex;
+  justify-content: center;
+  padding: 80px 0;
+}
+
+.errorBox {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  border-radius: 10px;
+  padding: 24px;
+  color: #991b1b;
+  text-align: center;
+}
+
+.errorBox h2 {
+  margin: 0 0 8px 0;
+  font-size: 18px;
+}
+
+/* ---------- hoja ---------- */
+
+.paper {
+  background: #fff;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 12px;
+  padding: 40px 48px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+}
+
+.header {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  padding-bottom: 20px;
+  border-bottom: 2px solid var(--colorGrey100);
+  margin-bottom: 20px;
+  flex-wrap: wrap;
+}
+
+.sellerBlock {
+  display: flex;
+  gap: 14px;
+  align-items: flex-start;
+  flex: 1 1 320px;
+}
+
+.logo {
+  max-width: 80px;
+  max-height: 80px;
+  object-fit: contain;
+}
+
+.sellerName {
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--colorBlack);
+  margin-bottom: 4px;
+}
+
+.sellerLine {
+  font-size: 13px;
+  color: var(--colorGrey500);
+  line-height: 1.4;
+}
+
+.metaBlock {
+  text-align: right;
+  min-width: 220px;
+}
+
+.metaTitle {
+  font-size: 22px;
+  font-weight: 700;
+  color: var(--marketplaceColor);
+  letter-spacing: 0.4px;
+  margin-bottom: 6px;
+}
+
+.metaLine {
+  font-size: 13px;
+  color: var(--colorGrey700, var(--colorBlack));
+  margin-bottom: 2px;
+}
+
+.mono {
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  font-size: 12px;
+}
+
+.acceptedBadge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  background: #d1fae5;
+  color: #065f46;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.expiredBadge {
+  display: inline-block;
+  margin-top: 6px;
+  padding: 4px 10px;
+  background: #fee2e2;
+  color: #991b1b;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.expired {
+  color: #991b1b;
+}
+
+/* ---------- buyer ---------- */
+
+.buyerSection {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  background: var(--colorGrey50);
+  border-radius: 6px;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.muted {
+  color: var(--colorGrey500);
+  font-size: 13px;
+}
+
+.sectionTitle {
+  font-size: 12px;
+  color: var(--colorGrey500);
+  text-transform: uppercase;
+  letter-spacing: 0.6px;
+  margin: 0 0 6px 0;
+  font-weight: 600;
+}
+
+.notes {
+  margin-bottom: 20px;
+  padding: 12px 16px;
+  background: #fffbeb;
+  border-left: 3px solid #fcd34d;
+  font-size: 14px;
+  line-height: 1.5;
+  color: #78350f;
+}
+
+.notes p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
+/* ---------- items ---------- */
+
+.itemsTable {
+  width: 100%;
+  border-collapse: collapse;
+  margin-bottom: 20px;
+}
+
+.itemsTable th {
+  text-align: left;
+  padding: 10px 8px;
+  font-size: 12px;
+  color: var(--colorGrey500);
+  text-transform: uppercase;
+  letter-spacing: 0.4px;
+  border-bottom: 2px solid var(--colorGrey100);
+}
+
+.itemsTable td {
+  padding: 10px 8px;
+  border-bottom: 1px solid var(--colorGrey100);
+  font-size: 14px;
+}
+
+.cellRight {
+  text-align: right;
+}
+
+/* ---------- totals ---------- */
+
+.totalsBlock {
+  margin-top: 16px;
+  padding: 16px;
+  background: var(--colorGrey50);
+  border-radius: 6px;
+}
+
+.totalsRow {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  font-size: 14px;
+}
+
+.totalsTotal {
+  padding-top: 10px;
+  border-top: 2px solid var(--colorGrey100);
+  margin-top: 6px;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--colorBlack);
+}
+
+.deliveryNote {
+  margin-top: 12px;
+  padding-top: 10px;
+  border-top: 1px dashed var(--colorGrey100);
+  font-size: 13px;
+  color: var(--colorGrey700, var(--colorBlack));
+}
+
+/* ---------- footer ---------- */
+
+.footer {
+  margin-top: 28px;
+  padding-top: 16px;
+  border-top: 1px solid var(--colorGrey100);
+  display: flex;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  font-size: 12px;
+  color: var(--colorGrey500);
+  line-height: 1.5;
+}
+
+.footerXololo {
+  font-weight: 600;
+  color: var(--marketplaceColor);
+}
+
+/* ---------- actions ---------- */
+
+.actions {
+  display: flex;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 24px;
+  flex-wrap: wrap;
+}
+
+.actionBtn {
+  padding: 10px 18px;
+  background: #fff;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  color: var(--colorBlack);
+  font-weight: 500;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.actionBtn:hover {
+  background: var(--colorGrey50);
+}
+
+.actionBtnPrimary {
+  padding: 10px 22px;
+  background: var(--marketplaceColor);
+  border: none;
+  border-radius: 6px;
+  color: #fff;
+  font-weight: 600;
+  cursor: pointer;
+  font-size: 14px;
+}
+
+.actionBtnPrimary:hover {
+  background: var(--marketplaceColorDark, var(--marketplaceColor));
+}
+
+.actionBtnPrimary:disabled {
+  background: var(--colorGrey300, #cbd5e1);
+  cursor: not-allowed;
+}
+
+/* ---------- signup express modal ---------- */
+
+.signupOverlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.55);
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: 24px 16px;
+  overflow-y: auto;
+}
+
+.signupModal {
+  background: #fff;
+  border-radius: 10px;
+  padding: 24px;
+  max-width: 440px;
+  width: 100%;
+  box-shadow: 0 25px 50px -12px rgba(0, 0, 0, 0.3);
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.signupModal h3 {
+  margin: 0;
+  font-size: 18px;
+}
+
+.signupSubtitle {
+  margin: 0 0 6px 0;
+  font-size: 13px;
+  color: var(--colorGrey500);
+  line-height: 1.5;
+}
+
+.signupModal label {
+  display: block;
+  font-size: 13px;
+  color: var(--colorGrey500);
+  margin-bottom: 0;
+}
+
+.signupModal input {
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  font-size: 14px;
+  margin-top: 4px;
+}
+
+.signupError {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  padding: 8px 10px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+.signupActions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.signupCancel {
+  padding: 8px 14px;
+  background: #fff;
+  border: 1px solid var(--colorGrey100);
+  border-radius: 6px;
+  cursor: pointer;
+}
+
+.signupSubmit {
+  padding: 8px 16px;
+  background: var(--marketplaceColor);
+  color: #fff;
+  border: none;
+  border-radius: 6px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.signupSubmit:disabled {
+  background: var(--colorGrey300, #cbd5e1);
+  cursor: not-allowed;
+}
+
+/* ---------- print ---------- */
+
+@media print {
+  .pageRoot {
+    margin: 0;
+    padding: 0;
+    max-width: none;
+  }
+  .paper {
+    box-shadow: none;
+    border: none;
+    padding: 24px;
+  }
+  [data-print-hide],
+  .actions {
+    display: none !important;
+  }
+}
+
+/* ---------- responsive ---------- */
+
+@media (max-width: 700px) {
+  .paper {
+    padding: 24px 20px;
+  }
+  .header {
+    flex-direction: column;
+  }
+  .metaBlock {
+    text-align: left;
+    min-width: auto;
+  }
+  .itemsTable {
+    font-size: 12px;
+  }
+}

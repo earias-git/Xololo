@@ -40,6 +40,8 @@ const PlanesPage = loadable(() => import(/* webpackChunkName: "PlanesPage" */ '.
 // /vende-usado. Reemplazan los CTAs "Cómo funciona" de los bands del
 // landing que antes iban a /p/* (CMS Sharetribe) y daban 404.
 const XololearPage = loadable(() => import(/* webpackChunkName: "XololearPage" */ '../containers/XololearPage/XololearPage'));
+// XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 3 vista pública.
+const QuotePublicPage = loadable(() => import(/* webpackChunkName: "QuotePublicPage" */ '../containers/QuotePublicPage/QuotePublicPage'));
 const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
@@ -176,6 +178,13 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/vende-usado',
       name: 'VendeUsadoPage',
       component: VendeUsadoPage,
+    },
+    // XOLOLO 2026-12-07 — Vista pública de un presupuesto (PR 3).
+    // Sin loadData: se fetch client-side y se marca viewed al abrir.
+    {
+      path: '/presupuesto/:token',
+      name: 'QuotePublicPage',
+      component: QuotePublicPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint
