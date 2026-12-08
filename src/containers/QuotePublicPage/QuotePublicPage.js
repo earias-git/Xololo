@@ -266,6 +266,8 @@ const QuotePublicPage = () => {
             ? 'El vendedor revocó este presupuesto.'
             : data.error === 'already_accepted'
             ? 'Este presupuesto ya fue aceptado previamente.'
+            : data.error === 'seller_cannot_accept_own_quote'
+            ? 'Estás viendo este presupuesto como vendedor. Para aceptarlo, pídele al cliente que lo abra desde su cuenta.'
             : data.error || 'No pudimos aceptar el presupuesto.'
         );
         return;

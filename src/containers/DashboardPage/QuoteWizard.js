@@ -334,6 +334,30 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
                   const baseUnit = getBasePriceSub(selected);
                   const tiers = selected?.pricingTiers;
                   const tieredApplied = tiers?.enabled && unit < baseUnit;
+                  // XOLOLO 2026-12-08 — diagnóstico visible al seller:
+                  // si el listing tiene tiers pero la qty no los alcanza,
+                  // le decimos desde qué cantidad empieza mayoreo; si NO
+                  // tiene tiers configurados, le decimos que ese listing
+                  // se cobra al precio de lista (ningún mayoreo aplica).
+                  let tierHint = null;
+                  if (selected) {
+                    if (!tiers || !tiers.enabled) {
+                      tierHint = 'Este listing no tiene mayoreo configurado';
+                    } else if (!tieredApplied) {
+                      const medioMinQty = tiers.medioMayoreo?.enabled
+                        ? tiers.medioMayoreo.minQty
+                        : null;
+                      const mayoreoMinQty = tiers.mayoreo?.enabled
+                        ? tiers.mayoreo.minQty
+                        : null;
+                      const nextThreshold = [medioMinQty, mayoreoMinQty]
+                        .filter(n => Number.isInteger(n) && n > itQty)
+                        .sort((a, b) => a - b)[0];
+                      if (nextThreshold) {
+                        tierHint = `Mayoreo a partir de ${nextThreshold} pzs`;
+                      }
+                    }
+                  }
                   return (
                     <div key={idx} className={css.quoteWizardItem}>
                       <label className={css.quoteWizardItemListing}>
@@ -414,6 +438,16 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
                             title={`Precio por tier aplicado automáticamente a ${itQty} pzs`}
                           >
                             Mayoreo: {formatSubunitsAsMxn(unit)}/u
+                          </div>
+                        ) : tierHint ? (
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: '#6b7280',
+                              marginTop: 2,
+                            }}
+                          >
+                            {tierHint}
                           </div>
                         ) : null}
                       </div>

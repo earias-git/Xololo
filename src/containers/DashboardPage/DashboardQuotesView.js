@@ -119,12 +119,38 @@ const QuoteRow = ({ quote, onRevoke, onEdit }) => {
             </a>
           ) : null}
           {quote.buyerMeta?.email ? (
-            <a
-              href={`mailto:${quote.buyerMeta.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
+            <button
+              type="button"
               className={css.quoteBtn}
+              onClick={async () => {
+                // XOLOLO 2026-12-08 — dispara el send-email server-side:
+                // Resend envía la hoja membretada en HTML al buyer.
+                // Fallback a mailto si Resend falla o no está configurado.
+                try {
+                  const res = await fetch(`${apiBaseUrl()}/api/quotes/send-email`, {
+                    method: 'POST',
+                    credentials: 'include',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({ id: quote.id }),
+                  });
+                  const data = await res.json().catch(() => ({}));
+                  if (res.ok && data.sent) {
+                    alert(`Email enviado a ${data.sentTo}`);
+                    return;
+                  }
+                  if (res.ok && !data.sent) {
+                    // log_only — fallback mailto para que el seller pueda mandar
+                    window.location.href = `mailto:${quote.buyerMeta.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+                    return;
+                  }
+                  alert(data.error || 'No pudimos enviar el email. Inténtalo con tu cliente de correo.');
+                } catch {
+                  window.location.href = `mailto:${quote.buyerMeta.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+                }
+              }}
             >
               Email
-            </a>
+            </button>
           ) : null}
           <button
             type="button"

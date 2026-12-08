@@ -27,6 +27,7 @@ const {
   listQuotesBySeller,
 } = require('../api-util/quotesStorage');
 const { canSendQuote } = require('../api-util/quotesGate');
+const { sendQuoteEmail } = require('../api-util/quoteEmail');
 
 // ----------------------------------------------------------------------
 // Helpers
@@ -315,6 +316,13 @@ const sendEmail = async (req, res) => {
     if (!quote.buyerMeta?.email) {
       return sendJson(res, 400, { error: 'buyer_email_missing' });
     }
+    // XOLOLO 2026-12-08 — envío real vía Resend (hoja membretada HTML).
+    // Toma el nombre del seller del legalSnapshot para branding.
+    const sellerName =
+      quote.legalSnapshot?.legalName ||
+      quote.legalSnapshot?.displayName ||
+      null;
+    const result = await sendQuoteEmail({ quote, sellerName });
     const updated = {
       ...quote,
       status: quote.status === 'draft' ? 'sent' : quote.status,
@@ -323,8 +331,8 @@ const sendEmail = async (req, res) => {
     return sendJson(res, 200, {
       ok: true,
       sentTo: quote.buyerMeta.email,
-      // TODO PR 2/3: integrar Postmark/SendGrid.
-      stub: true,
+      sent: !!result?.sent,
+      mode: result?.mode || null,
     });
   } catch (e) {
     // eslint-disable-next-line no-console
