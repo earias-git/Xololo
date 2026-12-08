@@ -58,6 +58,33 @@ const postJson = (url, body) =>
     body: JSON.stringify(body),
   });
 
+// XOLOLO 2026-12-08 — carga lazy de Stripe.js (CDN oficial). El
+// template ya depende de window.Stripe para checkout de tx; aquí lo
+// cargamos on-demand sólo si la suscripción con tarjeta guardada
+// requiere confirmar 3DS.
+let _stripeJsPromise = null;
+const ensureStripeJs = async config => {
+  const publishableKey = config?.stripe?.publishableKey;
+  if (!publishableKey) return null;
+  if (typeof window === 'undefined') return null;
+  if (window.Stripe) return window.Stripe(publishableKey);
+  if (!_stripeJsPromise) {
+    _stripeJsPromise = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://js.stripe.com/v3/';
+      s.onload = () => resolve();
+      s.onerror = () => reject(new Error('stripe_js_load_failed'));
+      document.head.appendChild(s);
+    });
+  }
+  try {
+    await _stripeJsPromise;
+    return window.Stripe ? window.Stripe(publishableKey) : null;
+  } catch {
+    return null;
+  }
+};
+
 const formatDate = iso => {
   if (!iso) return null;
   try {
@@ -543,18 +570,92 @@ const SubscriptionPageComponent = () => {
   // propaga tier ('starter'|'enterprise') al endpoint. El backend ya
   // lo soportaba desde E6 pero el frontend no lo mandaba — eso obligaba
   // al signup Empresarial a pasar por Starter + upgrade.
+  // XOLOLO 2026-12-08 — intenta reusar la tarjeta guardada en "Formas
+  // de pago" para evitar que Stripe pida tarjeta otra vez. Si no hay
+  // ninguna guardada (404 no_saved_method) cae al Stripe Checkout
+  // Session clásico.
   const startCheckout = async (planKey, tier = 'starter') => {
-    // XOLOLO 2026-12-08 — el loading key incluye tier porque el PlanCard
-    // se renderiza por ciclo (annual/monthly) y el seller puede alternar
-    // tier sin reload.
     const loadingKey = `${planKey}-${tier}`;
     setCheckoutLoading(loadingKey);
     try {
-      const data = await postJson(`${apiBaseUrl()}/api/create-subscription-checkout`, {
-        plan: planKey,
-        tier,
+      // Path A — tarjeta guardada
+      const res = await fetch(`${apiBaseUrl()}/api/subscribe-with-saved-card`, {
+        method: 'POST',
+        credentials: 'include',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ plan: planKey, tier }),
       });
-      window.location.href = data.url;
+      const data = await res.json().catch(() => ({}));
+
+      if (res.status === 404 && data.error === 'no_saved_method') {
+        // Path B — fallback a Stripe Checkout clásico
+        const data2 = await postJson(
+          `${apiBaseUrl()}/api/create-subscription-checkout`,
+          { plan: planKey, tier }
+        );
+        window.location.href = data2.url;
+        return;
+      }
+
+      if (!res.ok) {
+        const msg =
+          data.error === 'card_declined'
+            ? `Tu tarjeta guardada fue rechazada (${data.code || 'error'}). Intenta con otra en el pago.`
+            : data.hint || data.error || 'No pudimos iniciar la suscripción.';
+        setBanner({ tone: 'error', text: msg });
+        setCheckoutLoading(null);
+        return;
+      }
+
+      if (data.status === 'requires_action') {
+        // 3DS — confirmar con Stripe.js
+        const stripeJs = await ensureStripeJs(config);
+        if (!stripeJs) {
+          setBanner({
+            tone: 'error',
+            text: 'No pudimos cargar Stripe para confirmar el pago.',
+          });
+          setCheckoutLoading(null);
+          return;
+        }
+        const result = await stripeJs.confirmCardPayment(data.clientSecret);
+        if (result.error) {
+          setBanner({
+            tone: 'error',
+            text: `No pudimos confirmar el pago: ${result.error.message || 'error'}.`,
+          });
+          setCheckoutLoading(null);
+          return;
+        }
+        // Éxito tras 3DS — sincroniza metadata en Sharetribe.
+        await postJson(`${apiBaseUrl()}/api/seller-subscription`, {
+          subscriptionId: data.subscriptionId,
+        }).catch(() => null);
+        setBanner({
+          tone: 'success',
+          text: '¡Suscripción activada! Ya puedes publicar en Xololo.',
+        });
+        setCheckoutLoading(null);
+        load();
+        return;
+      }
+
+      if (data.status === 'succeeded') {
+        setBanner({
+          tone: 'success',
+          text: '¡Suscripción activada con tu tarjeta guardada!',
+        });
+        setCheckoutLoading(null);
+        load();
+        return;
+      }
+
+      // Caso raro — tratamos como error
+      setBanner({
+        tone: 'error',
+        text: 'La suscripción quedó en estado incompleto. Contacta soporte.',
+      });
+      setCheckoutLoading(null);
     } catch (e) {
       setBanner({ tone: 'error', text: `No se pudo iniciar el pago: ${e.message}` });
       setCheckoutLoading(null);

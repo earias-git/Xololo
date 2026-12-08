@@ -77,7 +77,60 @@ const getStatus = async (req, res) => {
   }
 };
 
+// XOLOLO 2026-12-08 — sync post-3DS cuando el seller suscribe con la
+// tarjeta guardada (subscribe-with-saved-card.js). No pasa por Checkout
+// Session, así que no hay sessionId — recibimos el subscriptionId y
+// hacemos retrieve + sync directo.
+const confirmBySubscriptionId = async (req, res) => {
+  const subscriptionId = String(req.body?.subscriptionId || '').trim();
+  let sellerId;
+  try {
+    sellerId = await getCurrentSellerId(req, res);
+  } catch (_e) {
+    return res.status(401).json({ error: 'unauthorized' });
+  }
+  const stripe = getStripeBilling();
+  if (!stripe) return res.status(500).json({ error: 'stripe_billing_missing' });
+  const isdk = getIntegrationSdk();
+  if (!isdk) return res.status(500).json({ error: 'integration_api_missing' });
+
+  try {
+    const subscription = await stripe.subscriptions.retrieve(subscriptionId, {
+      expand: ['latest_invoice.payment_intent'],
+    });
+    if (subscription.metadata?.xololoSellerId !== sellerId) {
+      return res.status(403).json({ error: 'forbidden' });
+    }
+    const tier = subscription.metadata?.xololoTier || 'starter';
+    const plan = subscription.metadata?.xololoPlan || null;
+    const seatPriceId = subscription.metadata?.xololoSeatPriceId || null;
+    const onboardingIncluded = subscription.metadata?.xololoOnboardingIncluded === 'true';
+    const extra = { tier };
+    if (onboardingIncluded) extra.onboardingFeePaid = true;
+    if (tier === 'enterprise') {
+      extra.seatPriceId = seatPriceId;
+      extra.seatsExtraPaid = 0;
+    }
+    const updated = await syncSubscriptionMetadata({
+      isdk,
+      sellerId,
+      subscription,
+      plan,
+      extra,
+    });
+    return res.json({ ok: true, status: updated.status, tier });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[seller-subscription] confirmBySubscriptionId error:', e?.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+};
+
 const confirmCheckout = async (req, res) => {
+  // XOLOLO 2026-12-08 — ruta nueva: confirmación por subscriptionId.
+  if (req.body?.subscriptionId && !req.body?.sessionId) {
+    return confirmBySubscriptionId(req, res);
+  }
   const sessionId = String(req.body?.sessionId || '').trim();
   if (!sessionId) return res.status(400).json({ error: 'invalid_request' });
 

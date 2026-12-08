@@ -81,6 +81,7 @@ const adminBackfillVerified = require('./api/admin-backfill-verified');
 const adminAuth = require('./api/admin-auth');
 const adminOperators = require('./api/admin-operators');
 const createSubscriptionCheckout = require('./api/create-subscription-checkout');
+const subscribeWithSavedCard = require('./api/subscribe-with-saved-card');
 const upgradeToEnterprise = require('./api/upgrade-to-enterprise');
 const upgradePreview = require('./api/upgrade-preview');
 const sellerSubscription = require('./api/seller-subscription');
@@ -853,6 +854,7 @@ router.get('/admin/ai-metrics', adminAuth.requireOperator(), adminAiMetrics);
 // XOLOLO Track C: Stripe Billing — suscripción de sellers.
 // Crea el Checkout Session (plan + onboarding fee en un solo pago).
 router.post('/create-subscription-checkout', bodyParser.json(), createSubscriptionCheckout);
+router.post('/subscribe-with-saved-card', bodyParser.json(), subscribeWithSavedCard);
 router.post(
   '/subscription/upgrade-to-enterprise',
   limits.payment,
