@@ -598,7 +598,7 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
                 rows={3}
                 value={conditions}
                 onChange={e => setConditions(e.target.value)}
-                placeholder="Ej. Pago 50% anticipado. Tiempo de entrega 5 días hábiles. Flete por separado."
+                placeholder="Al comprar vía Xololo tu compra es segura: el pago queda retenido hasta que confirmes la recepción. Tiempo de entrega 5 días hábiles."
               />
             </label>
             <p style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
