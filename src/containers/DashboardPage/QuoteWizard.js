@@ -640,15 +640,36 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
             </p>
           </section>
 
-          {/* Totales */}
-          <section className={`${css.quoteWizardSection} ${css.quoteWizardTotals}`}>
-            <div>
-              Subtotal: <strong>{formatSubunitsAsMxn(totals.subtotal)}</strong>
-            </div>
-            <div>
-              Total (sin envío): <strong>{formatSubunitsAsMxn(totals.total)}</strong>
-            </div>
-          </section>
+          {/* Totales — refleja mismo cálculo que ve el buyer en la hoja */}
+          {(() => {
+            const shippingSub =
+              delivery.method === 'localDelivery' || delivery.method === 'freight'
+                ? Number(delivery.priceSubunits) || 0
+                : 0;
+            const shippingToQuote = delivery.method === 'skydropxCarrier';
+            const grandTotal = totals.total + shippingSub;
+            return (
+              <section className={`${css.quoteWizardSection} ${css.quoteWizardTotals}`}>
+                <div>
+                  Subtotal: <strong>{formatSubunitsAsMxn(totals.subtotal)}</strong>
+                </div>
+                <div>
+                  Envío:{' '}
+                  <strong>
+                    {shippingToQuote
+                      ? 'Por cotizar al checkout'
+                      : shippingSub > 0
+                      ? formatSubunitsAsMxn(shippingSub)
+                      : 'Gratis'}
+                  </strong>
+                </div>
+                <div>
+                  Total{shippingToQuote ? ' (sin envío)' : ''}:{' '}
+                  <strong>{formatSubunitsAsMxn(grandTotal)}</strong>
+                </div>
+              </section>
+            );
+          })()}
 
           {error ? <div className={css.quoteWizardError}>{error}</div> : null}
         </div>

@@ -503,31 +503,52 @@ const QuotePublicPage = () => {
           </table>
         </section>
 
-        {/* Totales */}
-        <section className={css.totalsBlock}>
-          <div className={css.totalsRow}>
-            <span>Subtotal</span>
-            <span>{formatMxn(totals.subtotal)}</span>
-          </div>
-          {totals.generalDiscountAmount > 0 ? (
-            <div className={css.totalsRow}>
-              <span>Descuento general</span>
-              <span>-{formatMxn(totals.generalDiscountAmount)}</span>
-            </div>
-          ) : null}
-          <div className={`${css.totalsRow} ${css.totalsTotal}`}>
-            <span>Total (sin envío)</span>
-            <span>{formatMxn(totals.total)}</span>
-          </div>
-          <div className={css.deliveryNote}>
-            Entrega: <strong>{deliveryLabel(quote.delivery?.method)}</strong>
-            {quote.delivery?.method === 'skydropxCarrier'
-              ? ' · costo se cotiza al confirmar tu dirección en checkout'
-              : quote.delivery?.priceSubunits
-              ? ` · ${formatMxn(quote.delivery.priceSubunits)}`
-              : ''}
-          </div>
-        </section>
+        {/* Totales — incluye el envío en el Total final cuando el seller
+            pactó un precio fijo (localDelivery/freight). Para Skydropx
+            el envío se cotiza al checkout, así que mostramos "Total +
+            envío por cotizar" como nota separada. */}
+        {(() => {
+          const shippingMethod = quote.delivery?.method;
+          const shippingSub =
+            shippingMethod === 'localDelivery' || shippingMethod === 'freight'
+              ? Number(quote.delivery?.priceSubunits) || 0
+              : 0;
+          const shippingToQuote = shippingMethod === 'skydropxCarrier';
+          const grandTotal = totals.total + shippingSub;
+          return (
+            <section className={css.totalsBlock}>
+              <div className={css.totalsRow}>
+                <span>Subtotal</span>
+                <span>{formatMxn(totals.subtotal)}</span>
+              </div>
+              {totals.generalDiscountAmount > 0 ? (
+                <div className={css.totalsRow}>
+                  <span>Descuento general</span>
+                  <span>-{formatMxn(totals.generalDiscountAmount)}</span>
+                </div>
+              ) : null}
+              <div className={css.totalsRow}>
+                <span>Envío ({deliveryLabel(shippingMethod)})</span>
+                <span>
+                  {shippingToQuote
+                    ? 'Por cotizar'
+                    : shippingSub > 0
+                    ? formatMxn(shippingSub)
+                    : 'Gratis'}
+                </span>
+              </div>
+              <div className={`${css.totalsRow} ${css.totalsTotal}`}>
+                <span>Total</span>
+                <span>{formatMxn(grandTotal)}</span>
+              </div>
+              {shippingToQuote ? (
+                <div className={css.deliveryNote}>
+                  * El costo de paquetería se cotiza con tu dirección al pasar al checkout.
+                </div>
+              ) : null}
+            </section>
+          );
+        })()}
 
         {/* XOLOLO 2026-12-08 — Condiciones del presupuesto. El bloque
             siempre renderiza la vigencia (ttlDays) aunque el seller no

@@ -143,6 +143,14 @@ const buildQuoteHtml = ({ quote, publicUrl, sellerName }) => {
       <tbody>${itemsRows}</tbody>
     </table>
 
+    ${(() => {
+      const shippingSub =
+        quote.delivery?.method === 'localDelivery' || quote.delivery?.method === 'freight'
+          ? Number(quote.delivery?.priceSubunits) || 0
+          : 0;
+      const shippingToQuote = quote.delivery?.method === 'skydropxCarrier';
+      const grandTotal = totals.total + shippingSub;
+      return `
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="margin:0 0 16px;font-size:14px;">
       <tr>
         <td style="padding:4px 10px;color:#6b7280;">Subtotal</td>
@@ -156,16 +164,27 @@ const buildQuoteHtml = ({ quote, publicUrl, sellerName }) => {
           : ''
       }
       <tr>
-        <td style="padding:8px 10px;border-top:2px solid #111827;font-weight:700;">Total (sin envío)</td>
+        <td style="padding:4px 10px;color:#6b7280;">Envío (${esc(deliveryLabel(quote.delivery?.method))})</td>
+        <td align="right" style="padding:4px 10px;">${
+          shippingToQuote ? 'Por cotizar' : shippingSub > 0 ? formatMxn(shippingSub) : 'Gratis'
+        }</td>
+      </tr>
+      <tr>
+        <td style="padding:8px 10px;border-top:2px solid #111827;font-weight:700;">Total${
+          shippingToQuote ? ' (sin envío)' : ''
+        }</td>
         <td align="right" style="padding:8px 10px;border-top:2px solid #111827;font-weight:700;">${formatMxn(
-          totals.total
+          grandTotal
         )}</td>
       </tr>
     </table>
 
-    <p style="margin:0 0 6px;font-size:13px;color:#374151;">
-      <strong>Entrega:</strong> ${esc(deliveryLine)}
-    </p>
+    ${
+      shippingToQuote
+        ? `<p style="margin:0 0 6px;font-size:12px;color:#6b7280;">* El costo de paquetería se cotiza al pasar al checkout con tu dirección.</p>`
+        : ''
+    }`;
+    })()}
 
     ${
       quote.conditions
