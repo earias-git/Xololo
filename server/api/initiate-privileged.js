@@ -476,10 +476,33 @@ module.exports = (req, res) => {
         }
       }
 
+      // XOLOLO 2026-12-08 — si el quote tiene delivery.method + priceSubunits
+      // (localDelivery o freight), forzamos el método + precio del quote al
+      // checkout. Para skydropxCarrier dejamos que el buyer siga cotizando
+      // en el shipping selector (las dims del quote son solo informativas).
+      const quoteDelivery = quoteFromR2 && xololoQuoteSnapshot ? quoteFromR2.delivery : null;
+      const quoteShippingOverride =
+        quoteDelivery &&
+        (quoteDelivery.method === 'localDelivery' || quoteDelivery.method === 'freight') &&
+        Number.isInteger(Number(quoteDelivery.priceSubunits))
+          ? {
+              method: quoteDelivery.method,
+              priceSubunits: Number(quoteDelivery.priceSubunits),
+            }
+          : null;
+      const quoteMethodForceMaybe = quoteDelivery?.method
+        ? {
+            selectedShippingMethod: quoteDelivery.method,
+            deliveryMethod: quoteDelivery.method === 'pickup' ? 'pickup' : 'shipping',
+          }
+        : {};
+
       const fullOrderData = {
         ...getFullOrderData(orderData, bodyParams, currency),
         additionalCartItems,
         xololoQuoteDiscountSubunits,
+        ...(quoteShippingOverride ? { xololoQuoteShippingOverride: quoteShippingOverride } : {}),
+        ...quoteMethodForceMaybe,
       };
 
       // XOLOLO Nov 2026: pasar authorPublicData para que lineItems

@@ -92,6 +92,30 @@ const getItemQuantityAndLineItems = (orderData, publicData, currency) => {
   const chosenV2 =
     hasAnyV2 && enabledV2.includes(requestedV2) ? requestedV2 : hasAnyV2 ? enabledV2[0] : null;
 
+  // XOLOLO 2026-12-08 — cuando la tx viene de un quote con delivery
+  // local/freight, el seller ya acordó un precio con el buyer en la
+  // hoja membretada. Ese precio GANA sobre lo que dice el listing (el
+  // listing puede traer otro precio o ni siquiera tener el método
+  // habilitado). Solo aplica a localDelivery/freight; skydropx sigue
+  // cotizando normal en el checkout.
+  const quoteShippingOverride = orderData?.xololoQuoteShippingOverride;
+  if (
+    quoteShippingOverride &&
+    (quoteShippingOverride.method === 'localDelivery' ||
+      quoteShippingOverride.method === 'freight')
+  ) {
+    const priceSubunits = Number(quoteShippingOverride.priceSubunits) || 0;
+    if (priceSubunits > 0) {
+      extraLineItems.push({
+        code: 'line-item/shipping-fee',
+        unitPrice: new Money(priceSubunits, currency),
+        quantity: 1,
+        includeFor: ['customer', 'provider'],
+      });
+    }
+    return { quantity, extraLineItems };
+  }
+
   if (chosenV2) {
     if (chosenV2 === METHOD_PICKUP) {
       // Pickup en domicilio del seller: siempre $0. Sin línea de shipping-fee.

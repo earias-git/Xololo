@@ -85,8 +85,19 @@ const QuoteRow = ({ quote, onRevoke, onEdit }) => {
   const stat = statusLabel(quote.status);
   const [copied, setCopied] = useState(false);
   const url = buildPublicUrl(quote.token);
-  const text = `Hola, aquí está tu presupuesto Xololo: ${url}`;
-  const waLink = whatsappUrl(quote.buyerMeta?.phone, text);
+  // XOLOLO 2026-12-08 — folio corto para distinguir presupuestos cuando
+  // el seller envía varios al mismo buyer.
+  const folio = (quote.id || '').slice(0, 8).toUpperCase();
+  const buyerFirst = (quote.buyerMeta?.name || '').split(/\s+/)[0] || '';
+  const greetingLine = quote.notes
+    ? quote.notes.trim()
+    : `Hola${buyerFirst ? ' ' + buyerFirst : ''}, te comparto el presupuesto que preparamos.`;
+  // Texto corto para WhatsApp (una línea, no satura)
+  const waText = `${greetingLine}\n\nPresupuesto #${folio}\n${url}`;
+  // Texto rico para email (saludo + presupuesto + link).
+  const emailBody = `${greetingLine}\n\nPuedes ver y aceptar tu presupuesto #${folio} aquí:\n${url}\n\nCualquier duda, responde este correo.\n\nSaludos.`;
+  const emailSubject = `Tu presupuesto Xololo #${folio}`;
+  const waLink = whatsappUrl(quote.buyerMeta?.phone, waText);
   return (
     <tr>
       <td className={css.quoteCell}>
@@ -109,7 +120,7 @@ const QuoteRow = ({ quote, onRevoke, onEdit }) => {
           ) : null}
           {quote.buyerMeta?.email ? (
             <a
-              href={`mailto:${quote.buyerMeta.email}?subject=${encodeURIComponent('Tu presupuesto Xololo')}&body=${encodeURIComponent(text)}`}
+              href={`mailto:${quote.buyerMeta.email}?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`}
               className={css.quoteBtn}
             >
               Email

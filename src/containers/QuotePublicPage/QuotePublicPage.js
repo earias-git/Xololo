@@ -566,10 +566,30 @@ const QuotePublicPage = () => {
     );
   };
 
+  // XOLOLO 2026-12-08 — og tags dinámicas para que el preview de
+  // WhatsApp/Messenger distinga presupuestos cuando el seller envía
+  // varios al mismo buyer. El folio real sale del quote cuando cargó;
+  // mientras tanto usamos un prefijo del token (único por presupuesto).
+  const folio = quote?.id
+    ? quote.id.slice(0, 8).toUpperCase()
+    : (token || '').slice(0, 8).toUpperCase();
+  const sellerName = quote?.legalSnapshot?.legalName || quote?.legalSnapshot?.displayName || '';
+  const previewTitle = sellerName
+    ? `Presupuesto #${folio} · ${sellerName}`
+    : `Presupuesto Xololo #${folio}`;
+  const previewDesc = quote?.buyerMeta?.name
+    ? `Presupuesto para ${quote.buyerMeta.name}. Revisa, acepta y procede al pago.`
+    : 'Revisa tu presupuesto, acepta y procede al pago seguro con Xololo.';
   return (
-    <Page title="Presupuesto" scrollingDisabled={scrollingDisabled}>
+    <Page title={previewTitle} scrollingDisabled={scrollingDisabled}>
       <Helmet>
         <meta name="robots" content="noindex,nofollow" />
+        <meta property="og:title" content={previewTitle} />
+        <meta property="og:description" content={previewDesc} />
+        <meta property="og:type" content="website" />
+        <meta name="twitter:card" content="summary" />
+        <meta name="twitter:title" content={previewTitle} />
+        <meta name="twitter:description" content={previewDesc} />
       </Helmet>
       <LayoutSingleColumn
         topbar={<TopbarContainer />}
