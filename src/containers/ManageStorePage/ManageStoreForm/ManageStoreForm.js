@@ -6,10 +6,21 @@ import * as validators from '../../../util/validators';
 
 import { Form, PrimaryButton, FieldTextInput, FieldSelect } from '../../../components';
 
+import categoriesDefault from '../../../config/categories';
+
 import ImageUploadField from './ImageUploadField';
 import StorefrontPreview from '../StorefrontPreview/StorefrontPreview';
 import ThemeSelector from '../ThemeSelector/ThemeSelector';
 import css from './ManageStoreForm.module.css';
+
+// XOLOLO 2026-12-08 — fuente de verdad en src/config/categories.js.
+// Excluimos 'segunda-mano' (es condición transversal, no categoría
+// real — ver comentario en categories.js). Alfabetizadas por label
+// en español para que el dropdown sea escaneable.
+const STORE_CATEGORIES = categoriesDefault
+  .filter(c => c.id !== 'segunda-mano')
+  .map(c => ({ value: c.id, label: c.label }))
+  .sort((a, b) => a.label.localeCompare(b.label, 'es-MX'));
 
 // XOLOLO: form controls to edit the seller's storefront branding.
 // Todos los inputs escriben en publicData. La validación es cliente
@@ -447,16 +458,11 @@ const ManageStoreForm = props => {
               label="Categoría principal de tu tienda"
             >
               <option value="">Selecciona una categoría</option>
-              <option value="artesanias">Artesanías</option>
-              <option value="hogar">Hogar</option>
-              <option value="moda">Moda</option>
-              <option value="belleza">Belleza</option>
-              <option value="alimentos">Alimentos</option>
-              <option value="tecnologia">Tecnología</option>
-              <option value="mascotas">Mascotas</option>
-              <option value="papeleria">Papelería</option>
-              <option value="turismo">Turismo</option>
-              <option value="servicios-pro">Servicios pro</option>
+              {STORE_CATEGORIES.map(c => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
             </FieldSelect>
           </fieldset>
 

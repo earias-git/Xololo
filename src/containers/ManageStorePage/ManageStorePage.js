@@ -16,6 +16,7 @@ import { SELLER_MODES, getSellerMode } from '../../util/xololoSellerMode';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
 
+import categoriesDefault from '../../config/categories';
 import ManageStoreForm from './ManageStoreForm/ManageStoreForm';
 import CommunitiesPanel from './CommunitiesPanel/CommunitiesPanel';
 
@@ -44,18 +45,15 @@ import css from './ManageStorePage.module.css';
 // de los endpoints (5 min TTL en el server) por lo que puede tardar un
 // poco en verse el cambio en el listado de tiendas destacadas del home.
 
-const CATEGORY_OPTIONS = new Set([
-  'artesanias',
-  'hogar',
-  'moda',
-  'belleza',
-  'alimentos',
-  'tecnologia',
-  'mascotas',
-  'papeleria',
-  'turismo',
-  'servicios-pro',
-]);
+// XOLOLO 2026-12-08 — fuente de verdad en src/config/categories.js
+// (el riel del landing). Excluimos 'segunda-mano' porque es una
+// CONDICIÓN transversal, no una categoría real que un seller elija
+// para su tienda (ver comentario en categories.js). Mantenemos aquí
+// un Set para validación rápida en cleanedPublicData.
+const STORE_CATEGORY_IDS = categoriesDefault
+  .map(c => c.id)
+  .filter(id => id !== 'segunda-mano');
+const CATEGORY_OPTIONS = new Set(STORE_CATEGORY_IDS);
 
 // XOLOLO: helpers de dirección estructurada. Cada dirección se guarda
 // como objeto con 5 campos + los checkboxes viven al lado (bool) para
