@@ -420,6 +420,7 @@ const QuotePublicPage = () => {
         {/* Items */}
         <section>
           <h3 className={css.sectionTitle}>Concepto</h3>
+          <div className={css.itemsTableWrap}>
           <table className={css.itemsTable}>
             <thead>
               <tr>
@@ -501,6 +502,7 @@ const QuotePublicPage = () => {
               })}
             </tbody>
           </table>
+          </div>
         </section>
 
         {/* Totales — incluye el envío en el Total final cuando el seller

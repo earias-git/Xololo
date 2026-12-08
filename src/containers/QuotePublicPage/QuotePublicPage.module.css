@@ -34,6 +34,19 @@
   border-radius: 12px;
   padding: 40px 48px;
   box-shadow: 0 4px 12px rgba(0, 0, 0, 0.04);
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
+}
+
+/* XOLOLO 2026-12-08 — tabla con scroll horizontal cuando el ancho no
+   alcance (mobile). Evita que la página entera overflowee. */
+.itemsTableWrap {
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+  max-width: 100%;
+  margin-bottom: 20px;
 }
 
 .header {
@@ -422,8 +435,12 @@
 /* ---------- responsive ---------- */
 
 @media (max-width: 700px) {
+  .pageRoot {
+    margin: 16px auto;
+    padding: 0 10px 32px;
+  }
   .paper {
-    padding: 24px 20px;
+    padding: 20px 14px;
   }
   .header {
     flex-direction: column;
@@ -432,7 +449,30 @@
     text-align: left;
     min-width: auto;
   }
+  .metaTitle {
+    font-size: 18px;
+  }
+  .sellerName {
+    font-size: 16px;
+  }
   .itemsTable {
     font-size: 12px;
+    min-width: 520px; /* fuerza scroll si no cabe */
+  }
+  .itemsTable th,
+  .itemsTable td {
+    padding: 8px 6px;
+  }
+  .totalsTotal {
+    font-size: 16px;
+  }
+  .actions {
+    justify-content: stretch;
+    flex-direction: column;
+  }
+  .actionBtn,
+  .actionBtnPrimary {
+    width: 100%;
+    text-align: center;
   }
 }
