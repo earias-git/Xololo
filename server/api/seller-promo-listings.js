@@ -224,6 +224,11 @@ module.exports = async (req, res) => {
         priceCurrency: price?.currency || 'MXN',
         state: l.attributes?.state,
         viewCount,
+        // XOLOLO 2026-12-08 — expose pricingTiers para que el wizard
+        // de Presupuestos (QuoteWizard) pueda aplicar el precio
+        // efectivo cuando la qty cae en medio-mayoreo o mayoreo.
+        // Solo exponemos el shape mínimo necesario; nada sensible.
+        pricingTiers: pd.pricingTiers || null,
       };
     });
     // Sólo mostrar published (no draft, no closed).

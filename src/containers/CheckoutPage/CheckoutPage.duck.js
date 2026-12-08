@@ -39,6 +39,11 @@ const initiateOrderPayloadCreator = (
     // Viajan en orderData; server los valida (mismo seller) y agrega una
     // línea 'line-item/item' por cada uno. Ver server/api-util/lineItems.js.
     additionalCartItems,
+    // XOLOLO 2026-12-08 — Enviar Presupuesto PR 4: si el buyer llega a
+    // checkout con ?quote=TOKEN, pasamos el token al server. Server valida
+    // (seller + buyer + status), computa el descuento y lo aplica como
+    // line item /line-item/quote-discount antes de la comisión Xololo.
+    xololoQuoteToken,
     ...otherOrderParams
   } = orderParams;
   const quantityMaybe = quantity ? { stockReservationQuantity: quantity } : {};
@@ -53,6 +58,7 @@ const initiateOrderPayloadCreator = (
     ...(Array.isArray(additionalCartItems) && additionalCartItems.length > 0
       ? { additionalCartItems }
       : {}),
+    ...(xololoQuoteToken ? { xololoQuoteToken } : {}),
   };
 
   // Parameters for Marketplace API
@@ -308,6 +314,9 @@ const speculateTransactionPayloadCreator = (
     // XOLOLO Cart.5: extras del carrito también viajan en el speculative
     // para que el OrderBreakdown de preview refleje el total correcto.
     additionalCartItems,
+    // XOLOLO 2026-12-08 — Quote: speculative también lleva el token
+    // para que el OrderBreakdown preview muestre el descuento aplicado.
+    xololoQuoteToken,
     ...otherOrderParams
   } = orderParams;
   const quantityMaybe = quantity ? { stockReservationQuantity: quantity } : {};
@@ -323,6 +332,7 @@ const speculateTransactionPayloadCreator = (
     ...(Array.isArray(additionalCartItems) && additionalCartItems.length > 0
       ? { additionalCartItems }
       : {}),
+    ...(xololoQuoteToken ? { xololoQuoteToken } : {}),
   };
 
   // Parameters for Marketplace API

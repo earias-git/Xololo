@@ -14,6 +14,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { apiBaseUrl } from '../../util/api';
 import { IconSpinner } from '../../components';
 import { formatSubunitsAsMxn } from './dashboardUtils';
+import { getEffectiveUnitPrice } from '../../util/pricingTiers';
 
 import css from './DashboardPage.module.css';
 
@@ -90,18 +91,34 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
   }, []);
 
   // XOLOLO 2026-12-08 — el endpoint seller-promo-listings devuelve el
-  // shape plano { id, title, priceSubunits, priceCurrency, ... } (ver
-  // server/api/seller-promo-listings.js línea 223). NO devuelve
-  // attributes.price.amount. Mantenemos este helper para leer el
-  // precio de forma defensiva — también soporta el shape Sharetribe
-  // nativo por si el endpoint cambia en el futuro.
-  const getUnitPriceSub = l =>
+  // shape plano { id, title, priceSubunits, priceCurrency, pricingTiers }.
+  // Lee precio base + aplica tier si la qty cae en medio-mayoreo o mayoreo
+  // (ADR-008). Si el seller marca 100 pzs de nochebuena y configuró
+  // mayoreo >=100 -10%, el wizard mostrará el precio efectivo.
+  //
+  // Nota: el motor server recalcula igual al cobrar (lineItems.js usa
+  // resolveListingEffectiveUnitPriceSubunits), así que este cálculo
+  // cliente es para PREVIEW honesto al seller, no fuente de verdad.
+  const getBasePriceSub = l =>
     Number(
       l?.priceSubunits ??
         l?.attributes?.price?.amount ??
         l?.price?.amount ??
         0
     );
+  const getUnitPriceSub = (l, qty = 1) => {
+    const base = getBasePriceSub(l);
+    const tiers = l?.pricingTiers;
+    if (tiers && tiers.enabled && qty > 1) {
+      try {
+        const eff = getEffectiveUnitPrice(tiers, qty, base);
+        return Number(eff?.unitPrice) || base;
+      } catch {
+        return base;
+      }
+    }
+    return base;
+  };
 
   const listingById = useMemo(() => {
     const map = {};
@@ -122,8 +139,9 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
     let subtotal = 0;
     const lineTotals = items.map(it => {
       const l = listingById[it.listingId];
-      const unit = getUnitPriceSub(l);
       const qty = Math.max(1, Number(it.quantity) || 1);
+      // XOLOLO 2026-12-08 ADR-008 — unit resuelve tier según qty
+      const unit = getUnitPriceSub(l, qty);
       let lineTotal = unit * qty;
       if (it.itemDiscount?.kind === 'percentage' && it.itemDiscount.value > 0) {
         lineTotal = Math.round(lineTotal * (1 - Number(it.itemDiscount.value) / 100));
@@ -159,9 +177,13 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
           snapshot: (() => {
             const l = listingById[it.listingId];
             if (!l) return null;
+            const qty = Math.max(1, Math.floor(Number(it.quantity) || 1));
+            // XOLOLO 2026-12-08 ADR-008 — snapshot con precio efectivo
+            // por tier para que el buyer vea en la hoja membretada el
+            // mismo unitario que ve el seller en el wizard.
             return {
               title: l.title || l.attributes?.title || null,
-              unitPriceSubUnits: getUnitPriceSub(l),
+              unitPriceSubUnits: getUnitPriceSub(l, qty),
               slug: l.slug || null,
             };
           })(),
@@ -299,7 +321,11 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
               <>
                 {items.map((it, idx) => {
                   const selected = listingById[it.listingId];
-                  const unit = getUnitPriceSub(selected);
+                  const itQty = Math.max(1, Number(it.quantity) || 1);
+                  const unit = getUnitPriceSub(selected, itQty);
+                  const baseUnit = getBasePriceSub(selected);
+                  const tiers = selected?.pricingTiers;
+                  const tieredApplied = tiers?.enabled && unit < baseUnit;
                   return (
                     <div key={idx} className={css.quoteWizardItem}>
                       <label className={css.quoteWizardItemListing}>
@@ -369,6 +395,19 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
                       </label>
                       <div className={css.quoteWizardItemTotal}>
                         {unit > 0 ? formatSubunitsAsMxn(totals.lineTotals[idx] || 0) : '—'}
+                        {tieredApplied ? (
+                          <div
+                            style={{
+                              fontSize: 11,
+                              color: '#059669',
+                              fontWeight: 600,
+                              marginTop: 2,
+                            }}
+                            title={`Precio por tier aplicado automáticamente a ${itQty} pzs`}
+                          >
+                            Mayoreo: {formatSubunitsAsMxn(unit)}/u
+                          </div>
+                        ) : null}
                       </div>
                       <button
                         type="button"

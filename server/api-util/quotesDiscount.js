@@ -9,24 +9,40 @@
 //   total    = subtotal − generalDiscount
 //   discount_total_subunits = (unitPrice * qty * N_items) − total
 //
+// XOLOLO 2026-12-08 ADR-008 — unitPrice se resuelve por tier
+// (medio-mayoreo/mayoreo). listTotal usa el mismo precio efectivo
+// que lineItems.js aplicará al initiate — si no, el seller estaría
+// regalando doble descuento (tier auto + descuento del quote).
+//
 // Las decisiones LOCKED del PR 1 — maxima precisión integer,
 // orden descuento item antes que general — se respetan.
+
+const { getEffectiveUnitPriceSubunits } = require('./pricingTiersRuntime');
 
 const computeQuoteDiscountSubunits = ({ items, generalDiscount, listingsById }) => {
   if (!Array.isArray(items) || items.length === 0) return 0;
 
-  // Base = suma de precios "lista" desde los listings REALES (no del
-  // snapshot). Server lee el listing actual porque si el seller cambió
-  // el precio después de emitir el quote, Sharetribe aplica el nuevo
-  // precio al initiate — y el descuento debe ser proporcional.
+  // Base = suma de precios efectivos (ya con tier aplicado) desde los
+  // listings REALES. Server lee el listing actual porque si el seller
+  // cambió el precio o los tiers después de emitir el quote, Sharetribe
+  // aplicará el shape vigente al initiate — el descuento del quote
+  // debe computarse sobre esa misma base para no duplicarlo.
   let listTotal = 0;
   let priceAfterItemDiscounts = 0;
 
   for (const it of items) {
     const listing = listingsById[it.listingId];
     if (!listing) continue; // listing borrado — ignora, item no cotizará
-    const unitPrice = Number(listing.attributes?.price?.amount || 0);
+    const basePrice = Number(listing.attributes?.price?.amount || 0);
     const qty = Math.max(1, Number(it.quantity) || 1);
+    const pricingTiers = listing.attributes?.publicData?.pricingTiers || null;
+    // Precio efectivo con tier (mismo que lineItems.js aplicará)
+    const { unitPriceSubunits } = getEffectiveUnitPriceSubunits(
+      pricingTiers,
+      qty,
+      basePrice
+    );
+    const unitPrice = Number(unitPriceSubunits) || basePrice;
     const lineList = unitPrice * qty;
     listTotal += lineList;
 

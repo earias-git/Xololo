@@ -3,6 +3,13 @@ const sharetribeSdk = require('sharetribe-flex-sdk');
 const { transactionLineItems } = require('../api-util/lineItems');
 const { verifyRateSignature } = require('../api-util/skydropx');
 const { isUserSuspended, getSuspensionSummary } = require('../api-util/userSuspension');
+// XOLOLO 2026-12-08 — Enviar Presupuesto PR 4.
+// Si el buyer llega con ?quote=TOKEN, cargamos el quote de R2, verificamos
+// que pertenece a este seller + buyer, y el motor computa el descuento
+// server-side (nunca confía en el cliente).
+const { getQuoteByToken, updateQuote } = require('../api-util/quotesStorage');
+const { maybeExpire } = require('../api-util/quotesSchema');
+const { computeQuoteDiscountSubunits } = require('../api-util/quotesDiscount');
 
 // XOLOLO: código de entrega de 6 dígitos.
 // Se genera al momento del initiate REAL de una transacción cuyo
@@ -340,9 +347,16 @@ module.exports = (req, res) => {
   let metadataMaybe = {};
   let xololoShipping = null;
   let xololoCart = null;
+  // XOLOLO 2026-12-08 — snapshot del quote aceptado (si aplica)
+  let xololoQuoteSnapshot = null;
 
   const primaryListingId = bodyParams?.params?.listingId;
   const additionalCartRaw = sanitizeAdditionalCartItems(orderData, primaryListingId);
+
+  // XOLOLO 2026-12-08 — Enviar Presupuesto: si viene token, lo cargamos
+  // en paralelo. El fetch devuelve null si no existe/expiró — manejamos
+  // más abajo.
+  const quoteToken = orderData?.xololoQuoteToken || null;
 
   Promise.all([
     listingPromise(sdk, primaryListingId),
@@ -354,6 +368,7 @@ module.exports = (req, res) => {
     sdk.currentUser
       .show({ 'fields.user': ['profile.publicData'] })
       .catch(() => null),
+    quoteToken ? getQuoteByToken(quoteToken).catch(() => null) : Promise.resolve(null),
   ])
     .then(responses => {
       const nExtra = additionalCartRaw.length;
@@ -361,6 +376,7 @@ module.exports = (req, res) => {
       const additionalResponses = responses.slice(1, 1 + nExtra);
       const fetchAssetsResponse = responses[1 + nExtra];
       const currentUserResponse = responses[2 + nExtra];
+      const quoteFromR2 = responses[3 + nExtra] || null;
       const currentUser = currentUserResponse?.data?.data || null;
 
       // XOLOLO task #42: gate de suspensión del BUYER.
@@ -422,9 +438,48 @@ module.exports = (req, res) => {
       const { providerCommission, customerCommission } =
         commissionAsset?.type === 'jsonAsset' ? commissionAsset.attributes.data : {};
 
+      // XOLOLO 2026-12-08 — Enviar Presupuesto PR 4.
+      // Si el buyer trae ?quote=TOKEN y el quote existe, verificamos
+      // que (a) pertenezca a este seller, (b) no esté revocado/expirado,
+      // (c) el buyer sea quien lo aceptó (o sea el aceptante potencial
+      //     cuando aún está en 'sent'/'viewed'/'accepted').
+      // Si pasa el gate → computamos discount server-side (fuente de
+      // verdad) y lo inyectamos como orderData.xololoQuoteDiscountSubunits.
+      // Si falla → ignoramos el token (checkout sigue sin descuento,
+      // no rompemos la compra).
+      let xololoQuoteDiscountSubunits = 0;
+      if (quoteFromR2) {
+        const q = maybeExpire(quoteFromR2);
+        const buyerIdNow = currentUser?.id?.uuid || null;
+        const sellerOk = q.sellerId === primaryAuthorId;
+        const statusOk =
+          q.status !== 'revoked' && q.status !== 'expired';
+        const buyerOk =
+          !q.acceptedBy || !buyerIdNow || q.acceptedBy === buyerIdNow;
+        if (sellerOk && statusOk && buyerOk) {
+          // Construye listingsById del cart primario + adicionales.
+          const listingsById = { [listing.id.uuid]: listing };
+          for (const l of additionalListings) {
+            if (l?.id?.uuid) listingsById[l.id.uuid] = l;
+          }
+          xololoQuoteDiscountSubunits = computeQuoteDiscountSubunits({
+            items: q.items,
+            generalDiscount: q.generalDiscount,
+            listingsById,
+          });
+          xololoQuoteSnapshot = {
+            id: q.id,
+            token: q.token,
+            discountSubunits: xololoQuoteDiscountSubunits,
+            acceptedAt: q.acceptedAt || null,
+          };
+        }
+      }
+
       const fullOrderData = {
         ...getFullOrderData(orderData, bodyParams, currency),
         additionalCartItems,
+        xololoQuoteDiscountSubunits,
       };
 
       // XOLOLO Nov 2026: pasar authorPublicData para que lineItems
@@ -497,6 +552,7 @@ module.exports = (req, res) => {
         ...(params?.protectedData || {}),
         xololoShipping,
         ...(xololoCart ? { xololoCart } : {}),
+        ...(xololoQuoteSnapshot ? { xololoQuote: xololoQuoteSnapshot } : {}),
       };
 
       // Add lineItems to the body params

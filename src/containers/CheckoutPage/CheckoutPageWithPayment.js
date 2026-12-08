@@ -161,6 +161,16 @@ const getOrderParams = (
     Array.isArray(additionalCartItems) && additionalCartItems.length > 0
       ? { additionalCartItems }
       : {};
+  // XOLOLO 2026-12-08 — Enviar Presupuesto PR 4: cuando el buyer llega a
+  // /l/.../checkout?quote=TOKEN desde la hoja membretada, el token se lee
+  // del URL y viaja a server; ahí se recomputa el descuento (nunca
+  // confiar en el cliente).
+  const quoteTokenFromUrl =
+    typeof window !== 'undefined'
+      ? new URLSearchParams(window.location.search).get('quote')
+      : null;
+  const xololoQuoteToken = quoteTokenFromUrl || pageData.orderData?.xololoQuoteToken || null;
+  const xololoQuoteTokenMaybe = xololoQuoteToken ? { xololoQuoteToken } : {};
   const { listingType, unitType, priceVariants } = pageData?.listing?.attributes?.publicData || {};
 
   // price variant data for fixed duration bookings
@@ -202,6 +212,7 @@ const getOrderParams = (
     ...shippingQuotationIdMaybe,
     ...selectedShippingMethodMaybe,
     ...additionalCartItemsMaybe,
+    ...xololoQuoteTokenMaybe,
     ...protectedDataMaybe,
     ...optionalPaymentParams,
   };
