@@ -71,24 +71,47 @@ const formatDate = iso => {
   }
 };
 
-const PlanCard = ({ plan, onSubscribe, loading }) => (
-  <div className={`${css.planCard} ${plan.highlight ? css.planCardHighlight : ''}`}>
-    {plan.highlight ? <span className={css.planBadge}>Recomendado</span> : null}
-    <h4 className={css.planName}>{plan.label}</h4>
-    <p className={css.planPrice}>
-      {plan.priceLabel} <span className={css.planPeriod}>{plan.periodLabel}</span>
-    </p>
-    <p className={css.planHint}>{plan.hint}</p>
-    <button
-      type="button"
-      className={css.subscribeBtn}
-      onClick={() => onSubscribe(plan.key)}
-      disabled={loading}
-    >
-      {loading ? 'Redirigiendo…' : 'Suscribirme'}
-    </button>
-  </div>
-);
+// XOLOLO 2026-12-08 — overrides de precio para Empresarial.
+// Alineado con ENTERPRISE_PRICING del upgrade in-place: $299/mes anual
+// ($3,588/año) y $499/mes mensual. Starter sigue tomando el priceLabel
+// de billingPlans.js.
+const ENTERPRISE_BILLING_OVERRIDE = {
+  annual: {
+    priceLabel: '$3,588 MXN',
+    periodLabel: 'al año',
+    hint: 'Equivale a $299/mes · IVA incluido · incluye 2 colaboradores · se renueva anualmente',
+  },
+  monthly: {
+    priceLabel: '$499 MXN',
+    periodLabel: 'al mes',
+    hint: 'IVA incluido · incluye 2 colaboradores · cancelable cuando quieras',
+  },
+};
+
+const PlanCard = ({ plan, tier, onSubscribe, loading }) => {
+  const override = tier === 'enterprise' ? ENTERPRISE_BILLING_OVERRIDE[plan.key] : null;
+  const priceLabel = override?.priceLabel || plan.priceLabel;
+  const periodLabel = override?.periodLabel || plan.periodLabel;
+  const hint = override?.hint || plan.hint;
+  return (
+    <div className={`${css.planCard} ${plan.highlight ? css.planCardHighlight : ''}`}>
+      {plan.highlight ? <span className={css.planBadge}>Recomendado</span> : null}
+      <h4 className={css.planName}>{plan.label}</h4>
+      <p className={css.planPrice}>
+        {priceLabel} <span className={css.planPeriod}>{periodLabel}</span>
+      </p>
+      <p className={css.planHint}>{hint}</p>
+      <button
+        type="button"
+        className={css.subscribeBtn}
+        onClick={() => onSubscribe(plan.key, tier)}
+        disabled={loading}
+      >
+        {loading ? 'Redirigiendo…' : 'Suscribirme'}
+      </button>
+    </div>
+  );
+};
 
 // XOLOLO Tier Empresarial · E6.5 — card de upgrade in-place para
 // sellers Starter activos. Backend: POST /api/subscription/upgrade-to-enterprise.
@@ -483,6 +506,10 @@ const SubscriptionPageComponent = () => {
   const [state, setState] = useState({ status: 'loading', data: null, error: null });
   const [checkoutLoading, setCheckoutLoading] = useState(null);
   const [banner, setBanner] = useState(null);
+  // XOLOLO 2026-12-08 — selector de tier para que el seller pueda contratar
+  // Empresarial directo desde SubscriptionPage (no solo Starter y después
+  // upgrade). Defaultea a 'starter' por ser el plan recomendado.
+  const [selectedTier, setSelectedTier] = useState('starter');
   const confirmedRef = useRef(false);
 
   // XOLOLO: seller casual no paga suscripción. El redirect va DESPUÉS de
@@ -517,7 +544,11 @@ const SubscriptionPageComponent = () => {
   // lo soportaba desde E6 pero el frontend no lo mandaba — eso obligaba
   // al signup Empresarial a pasar por Starter + upgrade.
   const startCheckout = async (planKey, tier = 'starter') => {
-    setCheckoutLoading(planKey);
+    // XOLOLO 2026-12-08 — el loading key incluye tier porque el PlanCard
+    // se renderiza por ciclo (annual/monthly) y el seller puede alternar
+    // tier sin reload.
+    const loadingKey = `${planKey}-${tier}`;
+    setCheckoutLoading(loadingKey);
     try {
       const data = await postJson(`${apiBaseUrl()}/api/create-subscription-checkout`, {
         plan: planKey,
@@ -687,13 +718,75 @@ const SubscriptionPageComponent = () => {
             </>
           ) : (
             <>
+              {/* XOLOLO 2026-12-08 — selector de tier: Starter | Empresarial.
+                  El backend ya soporta tier='enterprise' en el signup
+                  directo (fix post-reunión Mario 2026-11-06). */}
+              <div
+                role="radiogroup"
+                aria-label="Nivel de plan"
+                style={{
+                  display: 'inline-flex',
+                  gap: 4,
+                  padding: 4,
+                  background: '#f3f4f6',
+                  borderRadius: 999,
+                  margin: '0 0 20px',
+                }}
+              >
+                {[
+                  { key: 'starter', label: 'Starter' },
+                  { key: 'enterprise', label: 'Empresarial' },
+                ].map(t => (
+                  <button
+                    key={t.key}
+                    type="button"
+                    role="radio"
+                    aria-checked={selectedTier === t.key}
+                    onClick={() => setSelectedTier(t.key)}
+                    style={{
+                      padding: '8px 20px',
+                      borderRadius: 999,
+                      border: 'none',
+                      cursor: 'pointer',
+                      fontSize: 14,
+                      fontWeight: 600,
+                      background: selectedTier === t.key ? '#ffffff' : 'transparent',
+                      color: selectedTier === t.key ? '#111827' : '#6b7280',
+                      boxShadow:
+                        selectedTier === t.key
+                          ? '0 1px 2px rgba(0,0,0,0.08), 0 1px 1px rgba(0,0,0,0.04)'
+                          : 'none',
+                    }}
+                  >
+                    {t.label}
+                    {t.key === 'enterprise' ? (
+                      <span style={{ marginLeft: 6, fontSize: 12 }}>🏢</span>
+                    ) : null}
+                  </button>
+                ))}
+              </div>
+              <p
+                style={{
+                  margin: '0 0 16px',
+                  fontSize: 13,
+                  color: '#6b7280',
+                  lineHeight: 1.5,
+                }}
+              >
+                {selectedTier === 'enterprise'
+                  ? 'Empresarial incluye 2 colaboradores con permisos granulares, bitácora del equipo, roles preset y panel Equipo. Ideal si ya tienes quién te ayude a operar.'
+                  : 'Starter es el plan ideal para arrancar: tienda, catálogo, sello Verified y promoción Xololear. Puedes subir a Empresarial en cualquier momento.'}
+              </p>
               <div className={css.planGrid}>
                 {BILLING_PLANS.map(plan => (
                   <PlanCard
                     key={plan.key}
                     plan={plan}
+                    tier={selectedTier}
                     onSubscribe={startCheckout}
-                    loading={checkoutLoading === plan.key}
+                    loading={
+                      checkoutLoading === `${plan.key}-${selectedTier}`
+                    }
                   />
                 ))}
               </div>
