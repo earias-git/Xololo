@@ -13,6 +13,7 @@
 // transiciona su status.
 
 const { getSdk, getTrustedSdk } = require('../api-util/sdk');
+const { getIntegrationSdk } = require('../api-util/integrationSdk');
 const {
   validateCreateQuoteInput,
   buildQuoteShape,
@@ -62,6 +63,24 @@ const legalSnapshotFromUser = user => {
 const sendJson = (res, status, body) =>
   res.status(status).set('Content-Type', 'application/json').send(JSON.stringify(body));
 
+// XOLOLO 2026-12-08 — resuelve si el email del buyer YA es user de
+// Xololo. Se consulta vía Integration SDK y se persiste en el quote
+// para que la hoja membretada rute directo a login (en vez del modal
+// de signup) cuando corresponda. Devuelve true/false/null (null si no
+// pudimos verificar — fallback seguro al modal).
+const resolveBuyerIsExistingUser = async email => {
+  if (!email) return null;
+  const isdk = getIntegrationSdk();
+  if (!isdk) return null;
+  try {
+    const resp = await isdk.users.query({ email: String(email).trim().toLowerCase() });
+    const user = resp?.data?.data?.[0];
+    return !!user?.id?.uuid;
+  } catch (_e) {
+    return null;
+  }
+};
+
 // ----------------------------------------------------------------------
 // POST /api/quotes/create
 // ----------------------------------------------------------------------
@@ -85,6 +104,13 @@ const create = async (req, res) => {
       input: req.body,
       legalSnapshot: legalSnapshotFromUser(user),
     });
+    // XOLOLO 2026-12-08 — lookup Xololo-user por email del buyer.
+    // Si ya tiene cuenta, el flujo de aceptación saltará el signup
+    // y lo mandará a /login prellenado. No bloquea: null → fallback
+    // al flujo signup normal.
+    quote.buyerMeta.isExistingUser = await resolveBuyerIsExistingUser(
+      quote.buyerMeta.email
+    );
     await createQuote(quote);
     return sendJson(res, 201, {
       id: quote.id,
@@ -353,6 +379,11 @@ const update = async (req, res) => {
       viewedAt: existing.viewedAt,
       status: existing.status, // conserva viewed/sent si ya se envió
     };
+    // XOLOLO 2026-12-08 — si el seller cambió el email del buyer al
+    // editar, recalculamos el flag isExistingUser.
+    merged.buyerMeta.isExistingUser = await resolveBuyerIsExistingUser(
+      merged.buyerMeta.email
+    );
     await updateQuote(merged);
     return sendJson(res, 200, { ok: true, id: merged.id, token: merged.token });
   } catch (e) {

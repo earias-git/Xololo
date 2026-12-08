@@ -288,9 +288,21 @@ const QuotePublicPage = () => {
   const handleAcceptClick = () => {
     if (isLogged) {
       doAccept();
-    } else {
-      setShowSignup(true);
+      return;
     }
+    // XOLOLO 2026-12-08 — si el buyer ya es user de Xololo (verificado
+    // server-side al crear la quote) saltamos el signup y lo mandamos
+    // directo a login prellenando el email. Al volver autenticado, el
+    // flujo normal de Sharetribe regresa al mismo /presupuesto/:token
+    // y el useEffect de currentUser dispara accept (ver TODO abajo —
+    // por ahora el user vuelve y oprime "Aceptar y comprar" una vez).
+    if (quote?.buyerMeta?.isExistingUser === true) {
+      const email = encodeURIComponent(quote.buyerMeta?.email || '');
+      const from = encodeURIComponent(window.location.pathname);
+      window.location.href = `/login?from=${from}${email ? `&email=${email}` : ''}`;
+      return;
+    }
+    setShowSignup(true);
   };
 
   // Al terminar signup express, auto-click aceptar.
@@ -558,7 +570,11 @@ const QuotePublicPage = () => {
               disabled={accepting}
               className={css.actionBtnPrimary}
             >
-              {accepting ? 'Procesando...' : 'Aceptar y comprar'}
+              {accepting
+                ? 'Procesando...'
+                : !isLogged && quote.buyerMeta?.isExistingUser === true
+                ? 'Iniciar sesión y aceptar'
+                : 'Aceptar y comprar'}
             </button>
           ) : null}
         </div>
