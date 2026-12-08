@@ -426,9 +426,58 @@ const QuotePublicPage = () => {
                     ? `-${d.value}%`
                     : `-${formatMxn(d.value)}`
                   : '—';
+                // XOLOLO 2026-12-08 — miniatura + link al listing. El
+                // link abre en nueva pestaña para no perder el
+                // presupuesto.
+                const slug = it.snapshot?.slug || 'listing';
+                const imageUrl = it.snapshot?.imageUrl;
+                const listingHref = `/l/${slug}/${it.listingId}`;
                 return (
                   <tr key={idx}>
-                    <td>{title}</td>
+                    <td>
+                      <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
+                        {imageUrl ? (
+                          <a
+                            href={listingHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            data-print-hide-link
+                          >
+                            <img
+                              src={imageUrl}
+                              alt={title}
+                              style={{
+                                width: 56,
+                                height: 56,
+                                objectFit: 'cover',
+                                borderRadius: 4,
+                                border: '1px solid #e5e7eb',
+                              }}
+                            />
+                          </a>
+                        ) : null}
+                        <div>
+                          <a
+                            href={listingHref}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            style={{ color: '#111827', textDecoration: 'none', fontWeight: 500 }}
+                          >
+                            {title}
+                          </a>
+                          <div style={{ fontSize: 11, color: '#6b7280' }}>
+                            <a
+                              href={listingHref}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              style={{ color: '#2563eb' }}
+                            >
+                              Ver producto →
+                            </a>
+                          </div>
+                        </div>
+                      </div>
+                    </td>
                     <td className={css.cellRight}>{it.quantity}</td>
                     <td className={css.cellRight}>{formatMxn(unit)}</td>
                     <td className={css.cellRight}>{discLabel}</td>
@@ -464,6 +513,19 @@ const QuotePublicPage = () => {
               ? ` · ${formatMxn(quote.delivery.priceSubunits)}`
               : ''}
           </div>
+        </section>
+
+        {/* XOLOLO 2026-12-08 — Condiciones del presupuesto. El bloque
+            siempre renderiza la vigencia (ttlDays) aunque el seller no
+            haya escrito condiciones adicionales. */}
+        <section className={css.notes} style={{ marginTop: 16 }}>
+          <h3 className={css.sectionTitle}>Condiciones</h3>
+          {quote.conditions ? (
+            <p style={{ whiteSpace: 'pre-line', margin: 0 }}>{quote.conditions}</p>
+          ) : null}
+          <p style={{ margin: quote.conditions ? '8px 0 0' : 0, fontWeight: 500 }}>
+            Vigencia: {quote.ttlDays} días (válido hasta {formatDate(quote.expiresAt)}).
+          </p>
         </section>
 
         {/* Footer legal */}

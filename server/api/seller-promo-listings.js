@@ -177,6 +177,9 @@ module.exports = async (req, res) => {
           'publicData.listingType',
           'publicData.variantGroupId',
           'publicData.isVariantMaster',
+          // XOLOLO 2026-12-08 — Enviar Presupuesto necesita tiers
+          // para aplicar mayoreo automático en el wizard (ADR-008).
+          'publicData.pricingTiers',
           'metadata',
         ],
         'fields.image': ['variants.listing-card', 'variants.scaled-small'],
@@ -201,6 +204,7 @@ module.exports = async (req, res) => {
       return !pd.variantGroupId || pd.isVariantMaster === true;
     });
     const listings = nonChildren.map(l => {
+      const pd = l.attributes?.publicData || {};
       const price = l.attributes?.price;
       const meta = l.attributes?.metadata || {};
       const viewedTotals = meta.listingViewedTotal || meta.xoloListingViewed || null;

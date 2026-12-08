@@ -194,6 +194,9 @@ const buildQuoteShape = ({ sellerId, input, legalSnapshot }) => {
     },
     delivery: input.delivery,
     notes: String(input.notes || '').trim() || null,
+    // XOLOLO 2026-12-08 — campo libre "Condiciones del presupuesto"
+    // (términos, tiempo entrega, etc.). La vigencia se renderiza aparte.
+    conditions: String(input.conditions || '').trim() || null,
     ttlDays,
     legalSnapshot: legalSnapshot || null,
     createdAt,

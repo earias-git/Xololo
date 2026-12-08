@@ -76,6 +76,10 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
   const [delivery, setDelivery] = useState(existingQuote?.delivery || { method: 'pickup' });
   const [ttlDays, setTtlDays] = useState(existingQuote?.ttlDays || 7);
   const [notes, setNotes] = useState(existingQuote?.notes || '');
+  // XOLOLO 2026-12-08 — campo libre "Condiciones del presupuesto" que
+  // vive aparte del saludo/intro. La vigencia (ttlDays) se agrega
+  // automáticamente al renderizar la hoja membretada.
+  const [conditions, setConditions] = useState(existingQuote?.conditions || '');
 
   useEffect(() => {
     (async () => {
@@ -180,11 +184,14 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
             const qty = Math.max(1, Math.floor(Number(it.quantity) || 1));
             // XOLOLO 2026-12-08 ADR-008 — snapshot con precio efectivo
             // por tier para que el buyer vea en la hoja membretada el
-            // mismo unitario que ve el seller en el wizard.
+            // mismo unitario que ve el seller en el wizard. También
+            // incluimos imageUrl + slug para miniatura y link en la
+            // vista pública.
             return {
               title: l.title || l.attributes?.title || null,
               unitPriceSubUnits: getUnitPriceSub(l, qty),
               slug: l.slug || null,
+              imageUrl: l.imageUrl || null,
             };
           })(),
         })),
@@ -196,6 +203,7 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
       delivery,
       ttlDays: Number(ttlDays),
       notes: notes.trim() || null,
+      conditions: conditions.trim() || null,
     };
     return payload;
   };
@@ -480,18 +488,26 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
             </label>
             {delivery.method === 'localDelivery' || delivery.method === 'freight' ? (
               <label>
-                Precio (centavos) *
+                Precio (MXN) *
                 <input
                   type="number"
                   min="0"
-                  step="1"
-                  value={delivery.priceSubunits || ''}
-                  onChange={e =>
+                  step="0.01"
+                  value={
+                    delivery.priceSubunits
+                      ? (delivery.priceSubunits / 100).toString()
+                      : ''
+                  }
+                  onChange={e => {
+                    // XOLOLO 2026-12-08 — UX en pesos; persistimos subunits
+                    // (centavos) para el shape uniforme del server.
+                    const pesos = Number(e.target.value);
                     setDelivery({
                       method: delivery.method,
-                      priceSubunits: Number(e.target.value),
-                    })
-                  }
+                      priceSubunits: Math.round(pesos * 100),
+                    });
+                  }}
+                  placeholder="Ej. 150.00"
                   required
                 />
               </label>
@@ -568,14 +584,26 @@ const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
               </select>
             </label>
             <label>
-              Notas / introducción (opcional)
+              Saludo / Introducción (opcional)
               <textarea
                 rows={3}
                 value={notes}
                 onChange={e => setNotes(e.target.value)}
-                placeholder="Estimado cliente, le enviamos el presupuesto..."
+                placeholder="Estimado cliente, le enviamos el presupuesto que nos solicitó..."
               />
             </label>
+            <label>
+              Condiciones del presupuesto (opcional)
+              <textarea
+                rows={3}
+                value={conditions}
+                onChange={e => setConditions(e.target.value)}
+                placeholder="Ej. Pago 50% anticipado. Tiempo de entrega 5 días hábiles. Flete por separado."
+              />
+            </label>
+            <p style={{ fontSize: 12, color: '#6b7280', marginTop: 4 }}>
+              La vigencia ({ttlDays} días) se agregará automáticamente al final de las condiciones en la hoja membretada.
+            </p>
           </section>
 
           {/* Totales */}
