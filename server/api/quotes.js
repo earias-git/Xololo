@@ -299,6 +299,69 @@ const sendEmail = async (req, res) => {
   }
 };
 
+// ----------------------------------------------------------------------
+// POST /api/quotes/update   body: { id, ...input }
+// Edita un presupuesto en draft/sent/viewed. No permite editar
+// accepted/expired/revoked. Re-valida el input y reemplaza items/
+// descuentos/entrega/ttl/notes conservando id, token, createdAt,
+// sellerId, legalSnapshot.
+// ----------------------------------------------------------------------
+const update = async (req, res) => {
+  try {
+    const user = await readCurrentUser(req);
+    if (!user) return sendJson(res, 401, { error: 'unauthorized' });
+
+    const id = String(req.body?.id || '').trim();
+    if (!id) return sendJson(res, 400, { error: 'missing_id' });
+    const existing = await getQuoteById(id);
+    if (!existing) return sendJson(res, 404, { error: 'not_found' });
+
+    const sellerId = user.id?.uuid || user.id;
+    if (existing.sellerId !== sellerId) return sendJson(res, 403, { error: 'forbidden' });
+
+    const expired = maybeExpire(existing);
+    if (expired.status === 'accepted') {
+      return sendJson(res, 409, { error: 'cannot_edit_accepted' });
+    }
+    if (expired.status === 'revoked') {
+      return sendJson(res, 409, { error: 'cannot_edit_revoked' });
+    }
+    if (expired.status === 'expired') {
+      return sendJson(res, 409, { error: 'cannot_edit_expired' });
+    }
+
+    const { id: _idIgnore, ...inputPatch } = req.body;
+    const validation = validateCreateQuoteInput(inputPatch);
+    if (!validation.valid) {
+      return sendJson(res, 400, { error: 'invalid_input', details: validation.errors });
+    }
+
+    // Construimos un shape fresco, conservando id/token/sellerId/
+    // createdAt/legalSnapshot/status actual. expiresAt se recalcula
+    // desde el TTL nuevo (el seller puede extender/reducir la validez
+    // al editar).
+    const newShape = buildQuoteShape({
+      sellerId,
+      input: inputPatch,
+      legalSnapshot: existing.legalSnapshot,
+    });
+    const merged = {
+      ...newShape,
+      id: existing.id,
+      token: existing.token,
+      createdAt: existing.createdAt,
+      viewedAt: existing.viewedAt,
+      status: existing.status, // conserva viewed/sent si ya se envió
+    };
+    await updateQuote(merged);
+    return sendJson(res, 200, { ok: true, id: merged.id, token: merged.token });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[quotes.update]', e?.message);
+    return sendJson(res, 500, { error: 'internal' });
+  }
+};
+
 module.exports = {
   create,
   mine,
@@ -306,4 +369,5 @@ module.exports = {
   accept,
   revoke,
   sendEmail,
+  update,
 };

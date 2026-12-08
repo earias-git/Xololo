@@ -43,27 +43,38 @@ const emptyItem = () => ({
   snapshot: null,
 });
 
-const QuoteWizard = ({ onClose, onCreated }) => {
+// XOLOLO 2026-12-08 — el wizard sirve tanto para crear como para
+// editar un presupuesto existente (prop `existingQuote`). En modo
+// edición no permitimos cambiar items si la quote ya se envió/vio,
+// pero por ahora tratamos ambos iguales: el seller edita todo.
+const QuoteWizard = ({ onClose, onCreated, existingQuote }) => {
+  const isEdit = !!existingQuote;
   const [listings, setListings] = useState([]);
   const [loadingListings, setLoadingListings] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState(null);
 
-  // Form state.
-  const [buyerMeta, setBuyerMeta] = useState({
-    name: '',
-    company: '',
-    position: '',
-    email: '',
-    phone: '',
-    razonSocial: '',
-    rfc: '',
-  });
-  const [items, setItems] = useState([emptyItem()]);
-  const [generalDiscount, setGeneralDiscount] = useState({ kind: '', value: '' });
-  const [delivery, setDelivery] = useState({ method: 'pickup' });
-  const [ttlDays, setTtlDays] = useState(7);
-  const [notes, setNotes] = useState('');
+  // Form state. En modo edición hidratamos desde existingQuote.
+  const [buyerMeta, setBuyerMeta] = useState(
+    existingQuote?.buyerMeta || {
+      name: '',
+      company: '',
+      position: '',
+      email: '',
+      phone: '',
+      razonSocial: '',
+      rfc: '',
+    }
+  );
+  const [items, setItems] = useState(
+    existingQuote?.items?.length ? existingQuote.items : [emptyItem()]
+  );
+  const [generalDiscount, setGeneralDiscount] = useState(
+    existingQuote?.generalDiscount || { kind: '', value: '' }
+  );
+  const [delivery, setDelivery] = useState(existingQuote?.delivery || { method: 'pickup' });
+  const [ttlDays, setTtlDays] = useState(existingQuote?.ttlDays || 7);
+  const [notes, setNotes] = useState(existingQuote?.notes || '');
 
   useEffect(() => {
     (async () => {
@@ -77,6 +88,20 @@ const QuoteWizard = ({ onClose, onCreated }) => {
       }
     })();
   }, []);
+
+  // XOLOLO 2026-12-08 — el endpoint seller-promo-listings devuelve el
+  // shape plano { id, title, priceSubunits, priceCurrency, ... } (ver
+  // server/api/seller-promo-listings.js línea 223). NO devuelve
+  // attributes.price.amount. Mantenemos este helper para leer el
+  // precio de forma defensiva — también soporta el shape Sharetribe
+  // nativo por si el endpoint cambia en el futuro.
+  const getUnitPriceSub = l =>
+    Number(
+      l?.priceSubunits ??
+        l?.attributes?.price?.amount ??
+        l?.price?.amount ??
+        0
+    );
 
   const listingById = useMemo(() => {
     const map = {};
@@ -97,7 +122,7 @@ const QuoteWizard = ({ onClose, onCreated }) => {
     let subtotal = 0;
     const lineTotals = items.map(it => {
       const l = listingById[it.listingId];
-      const unit = Number(l?.attributes?.price?.amount || l?.price?.amount || 0);
+      const unit = getUnitPriceSub(l);
       const qty = Math.max(1, Number(it.quantity) || 1);
       let lineTotal = unit * qty;
       if (it.itemDiscount?.kind === 'percentage' && it.itemDiscount.value > 0) {
@@ -135,8 +160,9 @@ const QuoteWizard = ({ onClose, onCreated }) => {
             const l = listingById[it.listingId];
             if (!l) return null;
             return {
-              title: l.attributes?.title || l.title || null,
-              unitPriceSubUnits: Number(l.attributes?.price?.amount || l.price?.amount || 0),
+              title: l.title || l.attributes?.title || null,
+              unitPriceSubUnits: getUnitPriceSub(l),
+              slug: l.slug || null,
             };
           })(),
         })),
@@ -157,11 +183,15 @@ const QuoteWizard = ({ onClose, onCreated }) => {
     setError(null);
     setSubmitting(true);
     try {
-      const res = await fetch(`${apiBaseUrl()}/api/quotes/create`, {
+      const url = isEdit ? '/api/quotes/update' : '/api/quotes/create';
+      const payload = isEdit
+        ? { id: existingQuote.id, ...buildPayload() }
+        : buildPayload();
+      const res = await fetch(`${apiBaseUrl()}${url}`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(buildPayload()),
+        body: JSON.stringify(payload),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok) {
@@ -187,7 +217,7 @@ const QuoteWizard = ({ onClose, onCreated }) => {
     <div className={css.quoteWizardOverlay} role="dialog" aria-modal="true">
       <form className={css.quoteWizard} onSubmit={onSubmit}>
         <header className={css.quoteWizardHead}>
-          <h3>Nuevo presupuesto</h3>
+          <h3>{isEdit ? 'Editar presupuesto' : 'Nuevo presupuesto'}</h3>
           <button type="button" className={css.quoteWizardClose} onClick={onClose}>
             ×
           </button>
@@ -269,9 +299,7 @@ const QuoteWizard = ({ onClose, onCreated }) => {
               <>
                 {items.map((it, idx) => {
                   const selected = listingById[it.listingId];
-                  const unit = Number(
-                    selected?.attributes?.price?.amount || selected?.price?.amount || 0
-                  );
+                  const unit = getUnitPriceSub(selected);
                   return (
                     <div key={idx} className={css.quoteWizardItem}>
                       <label className={css.quoteWizardItemListing}>
@@ -283,8 +311,8 @@ const QuoteWizard = ({ onClose, onCreated }) => {
                           <option value="">— Elegir —</option>
                           {listings.map(l => {
                             const id = l.id?.uuid || l.id || l.listingId;
-                            const title = l.attributes?.title || l.title || id;
-                            const p = Number(l.attributes?.price?.amount || l.price?.amount || 0);
+                            const title = l.title || l.attributes?.title || id;
+                            const p = getUnitPriceSub(l);
                             return (
                               <option key={id} value={id}>
                                 {title} — {formatSubunitsAsMxn(p)}
@@ -533,7 +561,13 @@ const QuoteWizard = ({ onClose, onCreated }) => {
             disabled={submitting}
             className={css.quoteWizardSubmit}
           >
-            {submitting ? 'Creando...' : 'Crear presupuesto'}
+            {submitting
+              ? isEdit
+                ? 'Guardando...'
+                : 'Creando...'
+              : isEdit
+              ? 'Guardar cambios'
+              : 'Crear presupuesto'}
           </button>
         </footer>
       </form>

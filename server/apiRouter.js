@@ -266,6 +266,7 @@ router.get('/quotes/public/:token', quotes.publicByToken);
 router.post('/quotes/accept/:token', bodyParser.json(), quotes.accept);
 router.post('/quotes/revoke', bodyParser.json(), quotes.revoke);
 router.post('/quotes/send-email', bodyParser.json(), quotes.sendEmail);
+router.post('/quotes/update', bodyParser.json(), quotes.update);
 // Admin: cola de revisión + aprobar/rechazar un documento.
 // XOLOLO 2026-10-27: todo /admin/* comparte rate-limit ops. Login y
 // bootstrap tienen el bucket auth adicional (más estricto).

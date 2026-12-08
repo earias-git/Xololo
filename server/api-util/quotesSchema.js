@@ -136,9 +136,20 @@ const validateCreateQuoteInput = input => {
 const crypto = require('crypto');
 
 const randId = (n = 16) => crypto.randomBytes(n).toString('hex');
-// Token corto, URL-safe, suficientemente único para TTL ≤30 días:
-// 12 chars alfanuméricos = ~62 bits. Colisión despreciable.
-const randToken = () => crypto.randomBytes(9).toString('base64url').replace(/[^A-Za-z0-9]/g, '').slice(0, 12);
+// Token corto, URL-safe, SIEMPRE 12 chars alfanuméricos = ~71 bits.
+// Colisión despreciable para TTL ≤30 días. Mapeo bytes-aleatorios
+// → índice en el alfabeto para garantizar longitud exacta (base64url
+// podía quedar <12 después de filtrar `-`/`_`).
+const TOKEN_ALPHABET =
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+const randToken = () => {
+  const bytes = crypto.randomBytes(12);
+  let out = '';
+  for (let i = 0; i < 12; i += 1) {
+    out += TOKEN_ALPHABET[bytes[i] % TOKEN_ALPHABET.length];
+  }
+  return out;
+};
 
 const nowIso = () => new Date().toISOString();
 

@@ -381,6 +381,25 @@
   cursor: not-allowed;
 }
 
+.signupAlreadyAccount {
+  margin-top: 12px;
+  padding-top: 12px;
+  border-top: 1px solid var(--colorGrey100);
+  font-size: 13px;
+  color: var(--colorGrey500);
+  text-align: center;
+}
+
+.signupAlreadyAccount a {
+  color: var(--marketplaceColor);
+  font-weight: 600;
+  text-decoration: none;
+}
+
+.signupAlreadyAccount a:hover {
+  text-decoration: underline;
+}
+
 /* ---------- print ---------- */
 
 @media print {

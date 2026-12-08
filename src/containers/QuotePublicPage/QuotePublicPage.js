@@ -187,6 +187,18 @@ const SignupExpressModal = ({ onClose, onSuccess, initialEmail, initialName, ini
             {submitting ? 'Creando...' : 'Crear cuenta y aceptar'}
           </button>
         </div>
+        {/* XOLOLO 2026-12-08 — opción para quien ya tiene cuenta.
+            Redirige a /login con el ?from=/presupuesto/:token para
+            que el flujo normal de Sharetribe regrese al mismo link
+            una vez autenticado. */}
+        <div className={css.signupAlreadyAccount}>
+          ¿Ya tienes cuenta en Xololo?{' '}
+          <a
+            href={`/login?from=${encodeURIComponent(window.location.pathname)}`}
+          >
+            Inicia sesión
+          </a>
+        </div>
       </form>
     </div>
   );

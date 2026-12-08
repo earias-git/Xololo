@@ -81,7 +81,7 @@ const whatsappUrl = (phone, text) => {
   return `https://wa.me/${cleanPhone}?text=${encodeURIComponent(text)}`;
 };
 
-const QuoteRow = ({ quote, onRevoke }) => {
+const QuoteRow = ({ quote, onRevoke, onEdit }) => {
   const stat = statusLabel(quote.status);
   const [copied, setCopied] = useState(false);
   const url = buildPublicUrl(quote.token);
@@ -128,6 +128,17 @@ const QuoteRow = ({ quote, onRevoke }) => {
           >
             {copied ? '¡Copiado!' : 'Copiar URL'}
           </button>
+          {quote.status === 'draft' ||
+          quote.status === 'sent' ||
+          quote.status === 'viewed' ? (
+            <button
+              type="button"
+              className={css.quoteBtn}
+              onClick={() => onEdit(quote)}
+            >
+              Editar
+            </button>
+          ) : null}
           {quote.status !== 'accepted' && quote.status !== 'revoked' ? (
             <button
               type="button"
@@ -149,6 +160,7 @@ const DashboardQuotesView = () => {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [wizardOpen, setWizardOpen] = useState(false);
+  const [editingQuote, setEditingQuote] = useState(null);
 
   const load = async () => {
     setLoading(true);
@@ -217,11 +229,16 @@ const DashboardQuotesView = () => {
         </button>
       </header>
 
-      {wizardOpen ? (
+      {wizardOpen || editingQuote ? (
         <QuoteWizard
-          onClose={() => setWizardOpen(false)}
+          existingQuote={editingQuote}
+          onClose={() => {
+            setWizardOpen(false);
+            setEditingQuote(null);
+          }}
           onCreated={async () => {
             setWizardOpen(false);
+            setEditingQuote(null);
             await load();
           }}
         />
@@ -254,6 +271,7 @@ const DashboardQuotesView = () => {
               <QuoteRow
                 key={q.id}
                 quote={q}
+                onEdit={q2 => setEditingQuote(q2)}
                 onRevoke={async id => {
                   if (!window.confirm('¿Revocar este presupuesto? El link dejará de funcionar.'))
                     return;
