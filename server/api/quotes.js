@@ -68,15 +68,23 @@ const sendJson = (res, status, body) =>
 // para que la hoja membretada rute directo a login (en vez del modal
 // de signup) cuando corresponda. Devuelve true/false/null (null si no
 // pudimos verificar — fallback seguro al modal).
+//
+// NUNCA lanza — cualquier error (SDK no disponible, query inválida,
+// red caída) regresa null para que create/update sigan funcionando
+// aunque la verificación falle.
 const resolveBuyerIsExistingUser = async email => {
-  if (!email) return null;
-  const isdk = getIntegrationSdk();
-  if (!isdk) return null;
   try {
-    const resp = await isdk.users.query({ email: String(email).trim().toLowerCase() });
+    if (!email) return null;
+    const clean = String(email).trim().toLowerCase();
+    if (!clean) return null;
+    const isdk = getIntegrationSdk();
+    if (!isdk) return null;
+    const resp = await isdk.users.query({ email: clean });
     const user = resp?.data?.data?.[0];
     return !!user?.id?.uuid;
-  } catch (_e) {
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[quotes.resolveBuyerIsExistingUser]', e?.message);
     return null;
   }
 };
