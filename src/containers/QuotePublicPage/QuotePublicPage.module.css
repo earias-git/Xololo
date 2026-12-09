@@ -4,6 +4,9 @@
   max-width: 920px;
   margin: 32px auto;
   padding: 0 16px 48px;
+  box-sizing: border-box;
+  width: 100%;
+  overflow-x: hidden;
 }
 
 .center {
@@ -144,6 +147,9 @@
   border-radius: 6px;
   font-size: 14px;
   line-height: 1.5;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .muted {
@@ -168,6 +174,9 @@
   font-size: 14px;
   line-height: 1.5;
   color: #78350f;
+  box-sizing: border-box;
+  max-width: 100%;
+  overflow-wrap: anywhere;
 }
 
 .notes p {
@@ -210,6 +219,13 @@
   padding: 16px;
   background: var(--colorGrey50);
   border-radius: 6px;
+  box-sizing: border-box;
+  max-width: 100%;
+}
+
+.totalsRow span:last-child {
+  text-align: right;
+  white-space: nowrap;
 }
 
 .totalsRow {
@@ -249,6 +265,14 @@
   font-size: 12px;
   color: var(--colorGrey500);
   line-height: 1.5;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.footerLegal {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
 .footerXololo {
@@ -457,11 +481,16 @@
   }
   .itemsTable {
     font-size: 12px;
-    min-width: 520px; /* fuerza scroll si no cabe */
+    min-width: 460px; /* fuerza scroll si no cabe */
   }
   .itemsTable th,
   .itemsTable td {
     padding: 8px 6px;
+  }
+  /* Miniatura más chica en mobile para no inflar la columna */
+  .itemsTable img {
+    width: 40px !important;
+    height: 40px !important;
   }
   .totalsTotal {
     font-size: 16px;
