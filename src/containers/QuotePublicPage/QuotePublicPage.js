@@ -511,9 +511,9 @@ const QuotePublicPage = () => {
             <thead>
               <tr>
                 <th>Descripción</th>
-                <th className={css.cellRight}>Cantidad</th>
+                <th className={css.cellCenter}>Cantidad</th>
                 <th className={css.cellRight}>Precio unidad</th>
-                <th className={css.cellRight}>Descuento</th>
+                <th className={css.cellCenter}>Descuento</th>
                 <th className={css.cellRight}>Subtotal</th>
               </tr>
             </thead>
@@ -526,7 +526,7 @@ const QuotePublicPage = () => {
                   ? d.kind === 'percentage'
                     ? `-${d.value}%`
                     : `-${formatMxn(d.value)}`
-                  : '—';
+                  : '';
                 // XOLOLO 2026-12-08 — miniatura + link al listing. El
                 // link abre en nueva pestaña para no perder el
                 // presupuesto.

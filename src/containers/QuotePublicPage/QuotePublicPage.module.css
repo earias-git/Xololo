@@ -168,12 +168,10 @@
 
 .notes {
   margin-bottom: 20px;
-  padding: 12px 16px;
-  background: #fffbeb;
-  border-left: 3px solid #fcd34d;
+  padding: 4px 0 0;
   font-size: 14px;
   line-height: 1.5;
-  color: #78350f;
+  color: var(--colorBlack);
   box-sizing: border-box;
   max-width: 100%;
   overflow-wrap: anywhere;
@@ -210,6 +208,10 @@
 
 .cellRight {
   text-align: right;
+}
+
+.cellCenter {
+  text-align: center;
 }
 
 /* ---------- totals ---------- */
@@ -440,6 +442,14 @@
 /* ---------- print ---------- */
 
 @media print {
+  @page {
+    size: A4;
+    margin: 10mm 12mm;
+  }
+  html,
+  body {
+    font-size: 11pt;
+  }
   .pageRoot {
     margin: 0;
     padding: 0;
@@ -448,7 +458,99 @@
   .paper {
     box-shadow: none;
     border: none;
-    padding: 24px;
+    padding: 0;
+  }
+  .header {
+    padding-bottom: 10px;
+    margin-bottom: 10px;
+    border-bottom-width: 1px;
+  }
+  .logo {
+    max-width: 56px;
+    max-height: 56px;
+  }
+  .sellerName {
+    font-size: 14px;
+    margin-bottom: 2px;
+  }
+  .sellerLine {
+    font-size: 11px;
+    line-height: 1.3;
+  }
+  .metaTitle {
+    font-size: 16px;
+    margin-bottom: 2px;
+  }
+  .metaLine {
+    font-size: 11px;
+    margin-bottom: 1px;
+  }
+  .mono {
+    font-size: 10px;
+  }
+  .sectionTitle {
+    font-size: 10px;
+    margin: 0 0 3px 0;
+  }
+  .buyerSection {
+    padding: 6px 8px;
+    margin-bottom: 10px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .notes {
+    padding: 2px 0 0;
+    margin-bottom: 10px;
+    font-size: 11px;
+    line-height: 1.35;
+  }
+  .itemsTableWrap {
+    margin-bottom: 10px;
+    overflow: visible;
+  }
+  .itemsTable {
+    font-size: 11px;
+    margin-bottom: 0;
+  }
+  .itemsTable th {
+    padding: 5px 6px;
+    font-size: 9px;
+    border-bottom-width: 1px;
+  }
+  .itemsTable td {
+    padding: 5px 6px;
+    font-size: 11px;
+  }
+  /* Miniatura de producto compacta en PDF */
+  .itemsTable img {
+    width: 32px !important;
+    height: 32px !important;
+  }
+  .totalsBlock {
+    margin-top: 8px;
+    padding: 8px 10px;
+  }
+  .totalsRow {
+    font-size: 11px;
+    padding: 2px 0;
+  }
+  .totalsTotal {
+    font-size: 13px;
+    padding-top: 6px;
+    margin-top: 4px;
+    border-top-width: 1px;
+  }
+  .footer {
+    margin-top: 12px;
+    padding-top: 8px;
+    font-size: 9px;
+    line-height: 1.3;
+    gap: 10px;
+  }
+  /* Evita cortar filas de la tabla a la mitad */
+  .itemsTable tr,
+  .totalsBlock {
+    page-break-inside: avoid;
   }
   [data-print-hide],
   .actions {
