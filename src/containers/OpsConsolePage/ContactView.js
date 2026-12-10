@@ -1,0 +1,620 @@
+import React, { useCallback, useEffect, useState } from 'react';
+
+import { apiBaseUrl } from '../../util/api';
+
+import css from './OpsConsolePage.module.css';
+
+// XOLOLO 2026-12-10 — Xololo CRM PR 2 — vista /ops/contact.
+//
+// Dos tabs:
+//   · Tickets abiertos — lista de ContactTicket en status=open. Click
+//     muestra el detalle + botón "cerrar". Mailto "responder al interesado"
+//     como acción principal (hasta que PR 5 traiga inbound parse).
+//   · Consultores — CRUD ligero: agrega/edita user Xololo como consultor
+//     con especialidades (states / communities / topics). PR 3 usa estos
+//     para enrutar automáticamente.
+
+const api = async (path, opts = {}) => {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
+    method: opts.method || 'GET',
+    credentials: 'include',
+    headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+};
+
+const TOPIC_LABELS = {
+  publicar_producto: 'Publicar producto',
+  configurar_tienda: 'Configurar tienda',
+  envios: 'Envíos',
+  pagos: 'Cobros / pagos',
+  comprar_seguro: 'Comprar seguro',
+  comunidad_opf: 'Comunidad OPF',
+  reportar_problema: 'Reportar problema',
+  otro: 'Otro',
+};
+
+const MX_STATES = [
+  'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche', 'Chiapas',
+  'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima', 'Durango',
+  'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo', 'Jalisco',
+  'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca',
+  'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa',
+  'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz',
+  'Yucatán', 'Zacatecas',
+];
+
+const COMMUNITIES = [
+  { value: 'opf', label: 'OPF – Sector Verde' },
+];
+
+const TOPICS_FOR_SPEC = Object.entries(TOPIC_LABELS).map(([value, label]) => ({ value, label }));
+
+const timeAgo = iso => {
+  if (!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(ms / 60000);
+  if (min < 60) return `hace ${min}min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h}h`;
+  const d = Math.floor(h / 24);
+  return `hace ${d}d`;
+};
+
+const folio = id => (id || '').slice(0, 8).toUpperCase();
+
+// ---------------------------------------------------------------------
+// Tickets tab
+// ---------------------------------------------------------------------
+
+const TicketsTab = () => {
+  const [state, setState] = useState({ loading: true, items: [], error: null });
+  const [selectedId, setSelectedId] = useState(null);
+  const [detail, setDetail] = useState({ loading: false, ticket: null, error: null });
+  const [closing, setClosing] = useState(false);
+
+  const load = useCallback(() => {
+    setState({ loading: true, items: [], error: null });
+    api('/api/admin/contact/open').then(
+      r => {
+        if (!r.ok) {
+          setState({ loading: false, items: [], error: r.data?.error || 'load_failed' });
+          return;
+        }
+        setState({ loading: false, items: r.data.items || [], error: null });
+      },
+      e => setState({ loading: false, items: [], error: e.message })
+    );
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  useEffect(() => {
+    if (!selectedId) {
+      setDetail({ loading: false, ticket: null, error: null });
+      return;
+    }
+    setDetail({ loading: true, ticket: null, error: null });
+    api(`/api/admin/contact/${selectedId}`).then(
+      r => {
+        if (!r.ok) {
+          setDetail({ loading: false, ticket: null, error: r.data?.error || 'load_failed' });
+          return;
+        }
+        setDetail({ loading: false, ticket: r.data.ticket, error: null });
+      },
+      e => setDetail({ loading: false, ticket: null, error: e.message })
+    );
+  }, [selectedId]);
+
+  const closeTicket = async () => {
+    if (!detail.ticket) return;
+    if (!window.confirm(`¿Cerrar el ticket ${folio(detail.ticket.id)}?`)) return;
+    setClosing(true);
+    const r = await api(`/api/admin/contact/${detail.ticket.id}/close`, {
+      method: 'POST',
+      body: { reason: '' },
+    });
+    setClosing(false);
+    if (!r.ok) {
+      alert('No pudimos cerrar el ticket');
+      return;
+    }
+    setSelectedId(null);
+    load();
+  };
+
+  if (state.loading) return <p>Cargando tickets…</p>;
+  if (state.error) return <p style={{ color: '#991b1b' }}>Error: {state.error}</p>;
+  if (!state.items.length)
+    return <p style={{ color: '#6b7280' }}>No hay tickets abiertos. Cuando un interesado llene /contacto aparecerán aquí.</p>;
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20 }}>
+      {/* Lista */}
+      <div>
+        <div style={{ marginBottom: 8, fontSize: 12, color: '#6b7280' }}>
+          {state.items.length} ticket{state.items.length === 1 ? '' : 's'} abierto{state.items.length === 1 ? '' : 's'}
+          <button
+            type="button"
+            onClick={load}
+            style={{
+              marginLeft: 8,
+              padding: '2px 8px',
+              fontSize: 11,
+              background: '#f3f4f6',
+              border: '1px solid #e5e7eb',
+              borderRadius: 4,
+              cursor: 'pointer',
+            }}
+          >
+            Refrescar
+          </button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {state.items.map(t => (
+            <button
+              type="button"
+              key={t.id}
+              onClick={() => setSelectedId(t.id)}
+              style={{
+                textAlign: 'left',
+                padding: '12px 14px',
+                background: selectedId === t.id ? '#eef2ff' : '#fff',
+                border: `1px solid ${selectedId === t.id ? '#6366f1' : '#e5e7eb'}`,
+                borderRadius: 8,
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
+                <strong style={{ fontSize: 14 }}>{t.requester?.name || '—'}</strong>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>{timeAgo(t.createdAt)}</span>
+              </div>
+              <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
+                {t.requester?.email} · {t.context?.state || 'sin estado'} · {TOPIC_LABELS[t.context?.topic] || t.context?.topic || 'otro'}
+              </div>
+              <div
+                style={{
+                  marginTop: 6,
+                  fontSize: 13,
+                  color: '#374151',
+                  overflow: 'hidden',
+                  textOverflow: 'ellipsis',
+                  whiteSpace: 'nowrap',
+                }}
+              >
+                {t.message}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      {/* Detalle */}
+      <div>
+        {!selectedId ? (
+          <p style={{ color: '#9ca3af' }}>Elige un ticket para ver el detalle</p>
+        ) : detail.loading ? (
+          <p>Cargando…</p>
+        ) : detail.error ? (
+          <p style={{ color: '#991b1b' }}>{detail.error}</p>
+        ) : detail.ticket ? (
+          <div
+            style={{
+              padding: 16,
+              background: '#fff',
+              border: '1px solid #e5e7eb',
+              borderRadius: 10,
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+              <strong>Folio {folio(detail.ticket.id)}</strong>
+              <span style={{ fontSize: 12, color: '#6b7280' }}>{timeAgo(detail.ticket.createdAt)}</span>
+            </div>
+            <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13, margin: 0 }}>
+              <dt style={{ color: '#6b7280' }}>Nombre</dt>
+              <dd style={{ margin: 0 }}>{detail.ticket.requester?.name || '—'}</dd>
+              <dt style={{ color: '#6b7280' }}>Email</dt>
+              <dd style={{ margin: 0 }}>
+                <a href={`mailto:${detail.ticket.requester?.email}?subject=Xololo%20%E2%80%94%20Folio%20${folio(detail.ticket.id)}`}>
+                  {detail.ticket.requester?.email}
+                </a>
+              </dd>
+              <dt style={{ color: '#6b7280' }}>Teléfono</dt>
+              <dd style={{ margin: 0 }}>{detail.ticket.requester?.phone || '—'}</dd>
+              <dt style={{ color: '#6b7280' }}>Estado</dt>
+              <dd style={{ margin: 0 }}>{detail.ticket.context?.state || '—'}</dd>
+              <dt style={{ color: '#6b7280' }}>Tema</dt>
+              <dd style={{ margin: 0 }}>
+                {TOPIC_LABELS[detail.ticket.context?.topic] || detail.ticket.context?.topic || 'otro'}
+              </dd>
+            </dl>
+            <div style={{ marginTop: 12, fontSize: 13, whiteSpace: 'pre-wrap', color: '#111827' }}>
+              {detail.ticket.message}
+            </div>
+            <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+              <a
+                href={`mailto:${detail.ticket.requester?.email}?subject=Xololo%20%E2%80%94%20Folio%20${folio(detail.ticket.id)}`}
+                style={{
+                  padding: '8px 14px',
+                  background: '#4f46e5',
+                  color: '#fff',
+                  borderRadius: 6,
+                  textDecoration: 'none',
+                  fontWeight: 600,
+                  fontSize: 13,
+                }}
+              >
+                Responder por email
+              </a>
+              <button
+                type="button"
+                onClick={closeTicket}
+                disabled={closing}
+                style={{
+                  padding: '8px 14px',
+                  background: '#fff',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 6,
+                  cursor: closing ? 'wait' : 'pointer',
+                  fontSize: 13,
+                }}
+              >
+                {closing ? 'Cerrando…' : 'Cerrar ticket'}
+              </button>
+            </div>
+          </div>
+        ) : null}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Consultores tab
+// ---------------------------------------------------------------------
+
+const emptyConsultant = () => ({
+  userId: '',
+  email: '',
+  displayName: '',
+  isActive: true,
+  notes: '',
+  specialties: { states: [], communities: [], topics: [] },
+});
+
+const ConsultantsTab = () => {
+  const [state, setState] = useState({ loading: true, items: [], error: null });
+  const [editing, setEditing] = useState(null); // null | emptyConsultant | existing
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(() => {
+    setState({ loading: true, items: [], error: null });
+    api('/api/admin/consultants').then(
+      r => {
+        if (!r.ok) {
+          setState({ loading: false, items: [], error: r.data?.error || 'load_failed' });
+          return;
+        }
+        setState({ loading: false, items: r.data.items || [], error: null });
+      },
+      e => setState({ loading: false, items: [], error: e.message })
+    );
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  const toggleArrayValue = (arr, value) =>
+    arr.includes(value) ? arr.filter(v => v !== value) : [...arr, value];
+
+  const save = async () => {
+    if (!editing.userId || !editing.email) {
+      alert('userId y email son requeridos');
+      return;
+    }
+    setSaving(true);
+    const r = await api('/api/admin/consultants/upsert', {
+      method: 'POST',
+      body: editing,
+    });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos guardar');
+      return;
+    }
+    setEditing(null);
+    load();
+  };
+
+  const removeOne = async c => {
+    if (!window.confirm(`¿Eliminar a ${c.displayName || c.email} de consultores?`)) return;
+    const r = await api(`/api/admin/consultants/${c.userId}/remove`, { method: 'POST', body: {} });
+    if (!r.ok) {
+      alert('No pudimos eliminar');
+      return;
+    }
+    load();
+  };
+
+  return (
+    <div>
+      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 12 }}>
+        <p style={{ margin: 0, fontSize: 13, color: '#6b7280' }}>
+          Users Xololo marcados como consultor. PR 3 usa estas especialidades para rutear
+          leads automáticamente (estado → comunidad → tema → historial).
+        </p>
+        <button
+          type="button"
+          className={css.primaryBtn}
+          onClick={() => setEditing(emptyConsultant())}
+        >
+          + Agregar consultor
+        </button>
+      </div>
+
+      {state.loading ? (
+        <p>Cargando…</p>
+      ) : state.error ? (
+        <p style={{ color: '#991b1b' }}>{state.error}</p>
+      ) : !state.items.length ? (
+        <p style={{ color: '#9ca3af' }}>Aún no hay consultores registrados.</p>
+      ) : (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {state.items.map(c => (
+            <div
+              key={c.userId}
+              style={{
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                padding: 12,
+                background: '#fff',
+                border: '1px solid #e5e7eb',
+                borderRadius: 8,
+                gap: 12,
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 0 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                  <strong>{c.displayName || '(sin nombre)'}</strong>
+                  <span style={{ fontSize: 11, color: '#6b7280' }}>{c.email}</span>
+                  {!c.isActive && (
+                    <span style={{ fontSize: 10, background: '#fee2e2', color: '#991b1b', padding: '1px 6px', borderRadius: 999 }}>
+                      inactivo
+                    </span>
+                  )}
+                </div>
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 4 }}>
+                  <strong>Estados:</strong> {c.specialties?.states?.join(', ') || '—'}
+                  <br />
+                  <strong>Comunidades:</strong> {c.specialties?.communities?.join(', ') || '—'}
+                  <br />
+                  <strong>Temas:</strong> {c.specialties?.topics?.join(', ') || '—'}
+                </div>
+              </div>
+              <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                <button
+                  type="button"
+                  onClick={() => setEditing({ ...c })}
+                  style={{ padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}
+                >
+                  Editar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => removeOne(c)}
+                  style={{ padding: '4px 10px', fontSize: 12, cursor: 'pointer', color: '#991b1b' }}
+                >
+                  Borrar
+                </button>
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+
+      {editing ? (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(0,0,0,0.5)',
+            display: 'flex',
+            justifyContent: 'center',
+            alignItems: 'flex-start',
+            padding: '48px 16px',
+            zIndex: 50,
+            overflowY: 'auto',
+          }}
+        >
+          <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 540, width: '100%' }}>
+            <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>
+              {editing.createdAt ? 'Editar consultor' : 'Nuevo consultor'}
+            </h2>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                userId (Sharetribe UUID)
+                <input
+                  type="text"
+                  value={editing.userId}
+                  onChange={e => setEditing({ ...editing, userId: e.target.value.trim() })}
+                  disabled={!!editing.createdAt}
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+              </label>
+              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                Email
+                <input
+                  type="email"
+                  value={editing.email}
+                  onChange={e => setEditing({ ...editing, email: e.target.value.trim() })}
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+              </label>
+              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                Nombre
+                <input
+                  type="text"
+                  value={editing.displayName}
+                  onChange={e => setEditing({ ...editing, displayName: e.target.value })}
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+              </label>
+
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Estados que atiende</legend>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {MX_STATES.map(s => (
+                    <label key={s} style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={editing.specialties.states.includes(s)}
+                        onChange={() =>
+                          setEditing({
+                            ...editing,
+                            specialties: {
+                              ...editing.specialties,
+                              states: toggleArrayValue(editing.specialties.states, s),
+                            },
+                          })
+                        }
+                      />
+                      {s}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Comunidades</legend>
+                {COMMUNITIES.map(c => (
+                  <label key={c.value} style={{ fontSize: 12, display: 'flex', gap: 6, alignItems: 'center' }}>
+                    <input
+                      type="checkbox"
+                      checked={editing.specialties.communities.includes(c.value)}
+                      onChange={() =>
+                        setEditing({
+                          ...editing,
+                          specialties: {
+                            ...editing.specialties,
+                            communities: toggleArrayValue(editing.specialties.communities, c.value),
+                          },
+                        })
+                      }
+                    />
+                    {c.label}
+                  </label>
+                ))}
+              </fieldset>
+
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Temas especializados</legend>
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                  {TOPICS_FOR_SPEC.map(t => (
+                    <label key={t.value} style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+                      <input
+                        type="checkbox"
+                        checked={editing.specialties.topics.includes(t.value)}
+                        onChange={() =>
+                          setEditing({
+                            ...editing,
+                            specialties: {
+                              ...editing.specialties,
+                              topics: toggleArrayValue(editing.specialties.topics, t.value),
+                            },
+                          })
+                        }
+                      />
+                      {t.label}
+                    </label>
+                  ))}
+                </div>
+              </fieldset>
+
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                <input
+                  type="checkbox"
+                  checked={editing.isActive}
+                  onChange={e => setEditing({ ...editing, isActive: e.target.checked })}
+                />
+                Activo (recibe asignaciones)
+              </label>
+
+              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                Notas internas
+                <textarea
+                  value={editing.notes || ''}
+                  onChange={e => setEditing({ ...editing, notes: e.target.value })}
+                  rows={2}
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+              </label>
+            </div>
+            <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={() => setEditing(null)} style={{ padding: '8px 14px' }}>
+                Cancelar
+              </button>
+              <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+                {saving ? 'Guardando…' : 'Guardar'}
+              </button>
+            </div>
+          </div>
+        </div>
+      ) : null}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Root
+// ---------------------------------------------------------------------
+
+const ContactView = ({ onBack }) => {
+  const [tab, setTab] = useState('tickets');
+
+  return (
+    <div className={css.card}>
+      <button type="button" className={css.backBtn} onClick={onBack}>
+        ← Volver
+      </button>
+      <h1 className={css.title}>Contacto · CRM</h1>
+      <p className={css.subtitle}>
+        Inbox de leads entrantes de /contacto + roster de consultores Xololo.
+      </p>
+
+      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e5e7eb', marginBottom: 20 }}>
+        {[
+          { key: 'tickets', label: 'Tickets abiertos' },
+          { key: 'consultants', label: 'Consultores' },
+        ].map(t => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            style={{
+              padding: '8px 16px',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: tab === t.key ? '2px solid #4f46e5' : '2px solid transparent',
+              color: tab === t.key ? '#4f46e5' : '#6b7280',
+              fontWeight: tab === t.key ? 600 : 400,
+              cursor: 'pointer',
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'tickets' ? <TicketsTab /> : <ConsultantsTab />}
+    </div>
+  );
+};
+
+export default ContactView;

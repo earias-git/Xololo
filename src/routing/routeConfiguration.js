@@ -527,6 +527,13 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       component: OpsConsolePage,
     },
     {
+      // XOLOLO 2026-12-10 — Xololo CRM PR 2: inbox de contacto + roster
+      // de consultores.
+      path: '/ops/contact',
+      name: 'OpsContactPage',
+      component: OpsConsolePage,
+    },
+    {
       // XOLOLO: puente para que un buyer logueado se convierta en
       // vendedor casual con 1 click + aceptación de T&C. Después de
       // activar, redirige a /l/new.

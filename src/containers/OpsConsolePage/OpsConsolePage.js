@@ -17,6 +17,8 @@ import LegalModerationView from './LegalModerationView';
 import BackfillVerifiedView from './BackfillVerifiedView';
 import UsersView from './UsersView';
 import AuditLogView from './AuditLogView';
+// XOLOLO 2026-12-10 — Xololo CRM PR 2: inbox /ops/contact + consultores.
+import ContactView from './ContactView';
 
 import css from './OpsConsolePage.module.css';
 
@@ -364,6 +366,15 @@ const MODULE_CARDS = [
       'Lista de comunidades (sectoriales / regionales / programas). Publicar/despublicar, recuento de sellers. OPF – Sector Verde es la primera.',
     route: '/ops/communities',
   },
+  // XOLOLO 2026-12-10 — Xololo CRM PR 2: inbox de contacto + consultores.
+  {
+    key: 'contact',
+    label: 'Contacto · CRM',
+    emoji: '📬',
+    hint:
+      'Tickets entrantes de /contacto + roster de consultores Xololo. Marca users como consultor y define sus especialidades (estado, comunidad, tema).',
+    route: '/ops/contact',
+  },
 ];
 
 const AiMetricsPanel = () => {
@@ -625,6 +636,8 @@ const OpsConsolePage = () => {
     content = <NotificationsView onBack={backToDashboard} />;
   } else if (location.pathname === '/ops/communities') {
     content = <CommunitiesView onBack={backToDashboard} />;
+  } else if (location.pathname === '/ops/contact') {
+    content = <ContactView onBack={backToDashboard} />;
   } else {
     content = (
       <Dashboard operator={session.operator} onLogout={session.logout} onNavigate={navigate} />

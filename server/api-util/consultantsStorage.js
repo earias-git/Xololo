@@ -1,0 +1,155 @@
+// XOLOLO 2026-12-10 — Xololo CRM PR 2 storage de consultores.
+//
+// Un consultor es un user Xololo (con su cuenta normal) al que OPS marca
+// como "consultor" para asignarle leads/tickets del CRM. Vive en R2
+// como registro standalone — no requiere tocar publicData del user en
+// Sharetribe (lo cual necesitaría SDK admin y un flujo más pesado).
+//
+//   consultants/by-user/{userId}.json      ← record completo
+//   consultants/active/{userId}.json       ← alias presente solo si
+//                                             isActive=true; facilita
+//                                             listar el pool activo para
+//                                             el motor de asignación (PR 3)
+//
+// Shape de un consultor:
+//   {
+//     userId, email, displayName,
+//     specialties: {
+//       states:      ['Querétaro', ...],
+//       communities: ['opf', ...],
+//       topics:      ['publicar_producto', ...],
+//     },
+//     isActive: true,
+//     notes: null,
+//     createdAt, updatedAt,
+//     createdBy, updatedBy,          // operator email
+//   }
+
+const {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+} = require('@aws-sdk/client-s3');
+
+let r2 = null;
+const getR2 = () => {
+  if (r2) return r2;
+  const endpoint = process.env.R2_ENDPOINT;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  if (!endpoint || !accessKeyId || !secretAccessKey) return null;
+  r2 = new S3Client({
+    region: 'auto',
+    endpoint,
+    credentials: { accessKeyId, secretAccessKey },
+  });
+  return r2;
+};
+const BUCKET = () => process.env.R2_BUCKET || 'xololo-media';
+
+const keyByUser = userId => `consultants/by-user/${userId}.json`;
+const keyActive = userId => `consultants/active/${userId}.json`;
+const keyActivePrefix = () => `consultants/active/`;
+
+const putObject = async (key, bodyJson) => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  await client.send(
+    new PutObjectCommand({
+      Bucket: BUCKET(),
+      Key: key,
+      Body: JSON.stringify(bodyJson),
+      ContentType: 'application/json',
+    })
+  );
+};
+
+const getObjectJson = async key => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  try {
+    const resp = await client.send(new GetObjectCommand({ Bucket: BUCKET(), Key: key }));
+    const str = await resp.Body.transformToString('utf-8');
+    return JSON.parse(str);
+  } catch (e) {
+    if (e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404) return null;
+    throw e;
+  }
+};
+
+const deleteObject = async key => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  await client.send(new DeleteObjectCommand({ Bucket: BUCKET(), Key: key }));
+};
+
+const upsertConsultant = async (next, { operatorEmail } = {}) => {
+  const now = new Date().toISOString();
+  const existing = next.userId ? await getObjectJson(keyByUser(next.userId)) : null;
+  const merged = {
+    ...(existing || {}),
+    ...next,
+    specialties: {
+      states: Array.isArray(next.specialties?.states) ? next.specialties.states : [],
+      communities: Array.isArray(next.specialties?.communities)
+        ? next.specialties.communities
+        : [],
+      topics: Array.isArray(next.specialties?.topics) ? next.specialties.topics : [],
+    },
+    isActive: typeof next.isActive === 'boolean' ? next.isActive : existing?.isActive ?? true,
+    updatedAt: now,
+    updatedBy: operatorEmail || existing?.updatedBy || null,
+    createdAt: existing?.createdAt || now,
+    createdBy: existing?.createdBy || operatorEmail || null,
+  };
+  await putObject(keyByUser(merged.userId), merged);
+  if (merged.isActive) {
+    await putObject(keyActive(merged.userId), merged);
+  } else {
+    try {
+      await deleteObject(keyActive(merged.userId));
+    } catch (_) {
+      // no existía; ok
+    }
+  }
+  return merged;
+};
+
+const getConsultant = async userId => getObjectJson(keyByUser(userId));
+
+const listConsultants = async ({ onlyActive = false } = {}) => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  if (onlyActive) {
+    const resp = await client.send(
+      new ListObjectsV2Command({ Bucket: BUCKET(), Prefix: keyActivePrefix(), MaxKeys: 500 })
+    );
+    const keys = (resp.Contents || []).map(c => c.Key);
+    const items = await Promise.all(keys.map(k => getObjectJson(k).catch(() => null)));
+    return items.filter(Boolean);
+  }
+  // Recorre todos los by-user/ (típicamente pocos — <50 consultores
+  // esperados a mediano plazo).
+  const resp = await client.send(
+    new ListObjectsV2Command({ Bucket: BUCKET(), Prefix: 'consultants/by-user/', MaxKeys: 500 })
+  );
+  const keys = (resp.Contents || []).map(c => c.Key);
+  const items = await Promise.all(keys.map(k => getObjectJson(k).catch(() => null)));
+  return items.filter(Boolean);
+};
+
+const removeConsultant = async userId => {
+  await Promise.all([
+    deleteObject(keyByUser(userId)).catch(() => {}),
+    deleteObject(keyActive(userId)).catch(() => {}),
+  ]);
+};
+
+module.exports = {
+  upsertConsultant,
+  getConsultant,
+  listConsultants,
+  removeConsultant,
+};

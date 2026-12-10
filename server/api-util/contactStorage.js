@@ -88,6 +88,41 @@ const createTicket = async ticket => {
   return ticket;
 };
 
+// Re-persiste un ticket (actualiza by-id y la copia en la cola abierta
+// si aún existe). No borra por sí solo el keyOpen — para eso llamar
+// markTicketClosed, que mueve el ticket fuera de la cola abierta.
+const updateTicket = async ticket => {
+  ticket.updatedAt = new Date().toISOString();
+  await putObject(keyById(ticket.id), ticket);
+  // La copia en open/ solo existe mientras el ticket está en 'open'.
+  if (ticket.status === 'open' || ticket.status === 'in_progress') {
+    await putObject(keyOpen(ticket.createdAt, ticket.id), ticket);
+  }
+  return ticket;
+};
+
+// Transición a 'closed' / 'resolved': actualiza by-id y borra la copia
+// de la cola abierta para que no siga apareciendo en /ops/contact.
+const markTicketClosed = async (ticket, { by, reason } = {}) => {
+  ticket.status = 'closed';
+  ticket.closedAt = new Date().toISOString();
+  ticket.updatedAt = ticket.closedAt;
+  ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+  ticket.history.push({
+    at: ticket.closedAt,
+    by: by || 'ops',
+    type: 'closed',
+    note: reason || null,
+  });
+  await putObject(keyById(ticket.id), ticket);
+  try {
+    await deleteObject(keyOpen(ticket.createdAt, ticket.id));
+  } catch (_) {
+    // puede ya no existir si se procesó antes; no es error.
+  }
+  return ticket;
+};
+
 const getTicketById = async id => getObjectJson(keyById(id));
 
 const getTicketByToken = async token => {
@@ -129,4 +164,6 @@ module.exports = {
   getTicketByToken,
   listOpenTickets,
   deleteTicket,
+  updateTicket,
+  markTicketClosed,
 };

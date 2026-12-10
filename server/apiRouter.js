@@ -48,6 +48,9 @@ const sellerLegalDocs = require('./api/seller-legal-docs');
 const quotes = require('./api/quotes');
 // XOLOLO 2026-12-10 — Xololo CRM PR 1: endpoint público /api/contact/submit.
 const contact = require('./api/contact');
+// XOLOLO 2026-12-10 — Xololo CRM PR 2: endpoints admin del inbox /ops/contact
+// y del CRUD de consultores.
+const adminContact = require('./api/admin-contact');
 const adminLegalDocs = require('./api/admin-legal-docs');
 const adminTaxReviews = require('./api/admin-tax-reviews');
 const adminCheck = require('./api/admin-check');
@@ -735,6 +738,41 @@ router.post(
   adminAuth.requireOperator({ requireMfa: false }),
   bodyParser.json(),
   adminTaxReviews.aiClassify
+);
+
+// XOLOLO 2026-12-10 — Xololo CRM PR 2: inbox + consultores admin.
+router.get(
+  '/admin/contact/open',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.listOpen
+);
+router.get(
+  '/admin/contact/:id',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.getDetail
+);
+router.post(
+  '/admin/contact/:id/close',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.closeTicket
+);
+router.get(
+  '/admin/consultants',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.consultants.list
+);
+router.post(
+  '/admin/consultants/upsert',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.consultants.upsert
+);
+router.post(
+  '/admin/consultants/:userId/remove',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.consultants.remove
 );
 
 // XOLOLO Track #27 Fase 2+3: cola de sellers con dinero retenido +
