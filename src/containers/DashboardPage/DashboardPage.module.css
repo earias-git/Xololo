@@ -1168,3 +1168,138 @@
   background: var(--colorGrey300, #cbd5e1);
   cursor: not-allowed;
 }
+
+/* XOLOLO 2026-12-10 — Enviar Presupuesto mobile overhaul. En mobile
+   la tabla stackea cada fila como tarjeta con labels inline, los
+   botones de acción son full-width apilados (visibles sin scroll
+   horizontal), y el wizard modal ocupa todo el viewport con layout
+   stackeado y botones full-width. */
+@media (max-width: 700px) {
+  .quotesHeader {
+    flex-direction: column;
+    align-items: stretch;
+    gap: 12px;
+  }
+  .quotesNewBtn {
+    width: 100%;
+    padding: 14px 18px;
+    font-size: 15px;
+  }
+  .quotesTitle {
+    font-size: 20px;
+  }
+
+  /* Tabla → tarjetas stackeadas por fila */
+  .quotesTable,
+  .quotesTable tbody,
+  .quotesTable tr,
+  .quotesTable td {
+    display: block;
+    width: 100%;
+    box-sizing: border-box;
+  }
+  .quotesTable thead {
+    display: none;
+  }
+  .quotesTable tr {
+    border: 1px solid var(--colorGrey100);
+    border-radius: 10px;
+    padding: 14px;
+    margin-bottom: 12px;
+    background: #fff;
+  }
+  .quoteCell {
+    border-bottom: none !important;
+    padding: 4px 0;
+  }
+  /* Labels inline con pseudo-element por índice */
+  .quoteCell:nth-of-type(2)::before {
+    content: 'Creado: ';
+    color: var(--colorGrey500);
+    font-size: 12px;
+  }
+  .quoteCell:nth-of-type(3)::before {
+    content: 'Estado: ';
+    color: var(--colorGrey500);
+    font-size: 12px;
+  }
+  .quoteCell:nth-of-type(4)::before {
+    content: 'Vence: ';
+    color: var(--colorGrey500);
+    font-size: 12px;
+  }
+  .quoteCell:first-of-type {
+    padding-bottom: 8px;
+    margin-bottom: 8px;
+    border-bottom: 1px solid var(--colorGrey100) !important;
+    font-size: 16px;
+  }
+  .quoteActions {
+    gap: 8px;
+    margin-top: 10px;
+    padding-top: 10px;
+    border-top: 1px dashed var(--colorGrey100);
+  }
+  .quoteBtn {
+    flex: 1 1 calc(50% - 4px);
+    min-width: 0;
+    padding: 10px 8px;
+    font-size: 13px;
+    text-align: center;
+  }
+
+  /* Wizard modal fullscreen mobile */
+  .quoteWizardOverlay {
+    padding: 0;
+    align-items: stretch;
+  }
+  .quoteWizard {
+    max-width: 100%;
+    max-height: 100vh;
+    height: 100vh;
+    border-radius: 0;
+  }
+  .quoteWizardHead {
+    padding: 14px 16px;
+  }
+  .quoteWizardHead h3 {
+    font-size: 16px;
+  }
+  .quoteWizardBody {
+    padding: 14px 16px;
+  }
+  .quoteWizardSection h4 {
+    font-size: 14px;
+  }
+  /* Item grid de 5 columnas → stack vertical en mobile */
+  .quoteWizardItem {
+    grid-template-columns: 1fr;
+    gap: 10px;
+    padding: 12px;
+  }
+  .quoteWizardItemTotal {
+    text-align: left;
+  }
+  .quoteWizardItemRemove {
+    justify-self: flex-end;
+    align-self: center;
+    margin-bottom: 0;
+  }
+  .quoteWizardTotals {
+    flex-direction: column;
+    gap: 6px;
+    align-items: stretch;
+    text-align: right;
+  }
+  .quoteWizardFoot {
+    padding: 14px 16px;
+    flex-direction: column-reverse;
+    gap: 8px;
+  }
+  .quoteWizardCancel,
+  .quoteWizardSubmit {
+    width: 100%;
+    padding: 14px 18px;
+    font-size: 15px;
+  }
+}
