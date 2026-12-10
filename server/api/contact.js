@@ -1,0 +1,151 @@
+// XOLOLO 2026-12-10 — Xololo CRM PR 1 endpoints de contacto.
+//
+// Endpoints:
+//   POST  /api/contact/submit          público, crea un ticket
+//
+// Schema del ticket (v1):
+//   {
+//     id, token, source: 'web_form',
+//     status: 'open',
+//     requester: { name, email, phone?, userId? },
+//     context:   { state, communityHint?, topic },
+//     message,
+//     assignedTo: null,                 ← PR 3 lo llena
+//     academyVideoSent: null,           ← PR 4 lo llena
+//     history: [{ at, by: 'system', type: 'created' }],
+//     createdAt, updatedAt,
+//   }
+//
+// Sin asignación en PR 1 — el ticket cae en cola abierta y se dispara
+// email al interesado (acuse) + email a earias@jmtconsultores.mx (lead).
+
+const crypto = require('crypto');
+
+const { createTicket } = require('../api-util/contactStorage');
+const {
+  sendContactAck,
+  sendContactOpsNotice,
+  TOPIC_LABELS,
+} = require('../api-util/contactEmail');
+
+// Estados mexicanos. El form del cliente debe mandar uno de estos
+// (o vacío). El objetivo es que PR 3 los pueda usar para enrutar.
+const MX_STATES = new Set([
+  'Aguascalientes',
+  'Baja California',
+  'Baja California Sur',
+  'Campeche',
+  'Chiapas',
+  'Chihuahua',
+  'Ciudad de México',
+  'Coahuila',
+  'Colima',
+  'Durango',
+  'Estado de México',
+  'Guanajuato',
+  'Guerrero',
+  'Hidalgo',
+  'Jalisco',
+  'Michoacán',
+  'Morelos',
+  'Nayarit',
+  'Nuevo León',
+  'Oaxaca',
+  'Puebla',
+  'Querétaro',
+  'Quintana Roo',
+  'San Luis Potosí',
+  'Sinaloa',
+  'Sonora',
+  'Tabasco',
+  'Tamaulipas',
+  'Tlaxcala',
+  'Veracruz',
+  'Yucatán',
+  'Zacatecas',
+]);
+
+const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
+
+const trim = (s, max) => String(s == null ? '' : s).trim().slice(0, max);
+
+const sanitizeInput = body => {
+  const name = trim(body?.name, 120);
+  const email = trim(body?.email, 160).toLowerCase();
+  const phone = trim(body?.phone, 40);
+  const state = trim(body?.state, 80);
+  const topic = trim(body?.topic, 40);
+  const message = trim(body?.message, 4000);
+  const communityHint = trim(body?.communityHint, 40);
+  return { name, email, phone, state, topic, message, communityHint };
+};
+
+const validate = input => {
+  if (!input.name) return 'name_required';
+  if (!input.email) return 'email_required';
+  if (!isEmail(input.email)) return 'email_invalid';
+  if (!input.message || input.message.length < 5) return 'message_too_short';
+  if (input.state && !MX_STATES.has(input.state)) return 'state_invalid';
+  if (input.topic && !TOPIC_LABELS[input.topic]) return 'topic_invalid';
+  return null;
+};
+
+const genId = () => crypto.randomUUID();
+const genToken = () => crypto.randomBytes(16).toString('base64url');
+
+const submit = async (req, res) => {
+  try {
+    const input = sanitizeInput(req.body || {});
+    const err = validate(input);
+    if (err) return res.status(400).json({ error: err });
+
+    const now = new Date().toISOString();
+    const ticket = {
+      id: genId(),
+      token: genToken(),
+      source: 'web_form',
+      status: 'open',
+      requester: {
+        name: input.name,
+        email: input.email,
+        phone: input.phone || null,
+        userId: null,
+      },
+      context: {
+        state: input.state || null,
+        topic: input.topic || 'otro',
+        communityHint: input.communityHint || null,
+      },
+      message: input.message,
+      assignedTo: null,
+      academyVideoSent: null,
+      history: [{ at: now, by: 'system', type: 'created' }],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await createTicket(ticket);
+
+    // Emails en paralelo; si uno falla no rompemos el flujo del user.
+    const [ackResult, opsResult] = await Promise.all([
+      sendContactAck({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
+      sendContactOpsNotice({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
+    ]);
+
+    return res.status(201).json({
+      ok: true,
+      id: ticket.id,
+      folio: ticket.id.slice(0, 8).toUpperCase(),
+      ackEmail: ackResult?.ok ?? false,
+      opsEmail: opsResult?.ok ?? false,
+    });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[contact.submit]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+module.exports = {
+  submit,
+};

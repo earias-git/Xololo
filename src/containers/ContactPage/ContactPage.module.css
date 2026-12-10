@@ -1,0 +1,91 @@
+/* XOLOLO 2026-12-10 — Xololo CRM PR 1 /contacto. */
+
+.root {
+  max-width: 720px;
+  margin: 0 auto;
+  padding: 48px 20px 80px;
+  box-sizing: border-box;
+}
+
+.header {
+  text-align: left;
+  margin-bottom: 32px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  margin: 0 0 12px;
+  color: var(--colorBlack);
+  line-height: 1.15;
+}
+
+.subtitle {
+  font-size: 16px;
+  color: var(--colorGrey700, var(--colorBlack));
+  line-height: 1.5;
+  margin: 0;
+}
+
+.card {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 24px 28px;
+  color: #065f46;
+}
+
+.cardTitle {
+  margin: 0 0 8px;
+  font-size: 20px;
+  font-weight: 700;
+}
+
+.form {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+}
+
+.row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 16px;
+}
+
+.col {
+  min-width: 0;
+}
+
+.error {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  padding: 10px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.actions {
+  margin-top: 8px;
+}
+
+.privacy {
+  margin: 4px 0 0;
+  font-size: 12px;
+  color: var(--colorGrey500);
+  line-height: 1.5;
+}
+
+@media (max-width: 700px) {
+  .root {
+    padding: 28px 16px 60px;
+  }
+  .title {
+    font-size: 26px;
+  }
+  .row {
+    grid-template-columns: 1fr;
+    gap: 0;
+  }
+}

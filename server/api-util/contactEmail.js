@@ -1,0 +1,172 @@
+// XOLOLO 2026-12-10 — Xololo CRM PR 1 email handlers.
+//
+// Dos envíos al crear un ticket de contacto:
+//   1. Acuse al interesado  (buyer-facing, cálido, confirma recepción)
+//   2. Aviso a Xololo       (ops-facing, texto crudo con detalles)
+//
+// Mismo patrón que quoteEmail.js: Resend + renderEmailHtml; sin API key
+// cae a log_only para no romper el submit en dev.
+
+const { renderEmailHtml } = require('./notifications/emailTemplates');
+
+const RESEND_URL = 'https://api.resend.com/emails';
+
+const MARKETPLACE_ROOT_URL = (
+  process.env.REACT_APP_MARKETPLACE_ROOT_URL || 'https://xololo.mx'
+).replace(/\/$/, '');
+
+const OPS_INBOX = process.env.CONTACT_OPS_INBOX || 'earias@jmtconsultores.mx';
+
+const esc = s =>
+  String(s == null ? '' : s)
+    .replace(/&/g, '&amp;')
+    .replace(/</g, '&lt;')
+    .replace(/>/g, '&gt;')
+    .replace(/"/g, '&quot;');
+
+const TOPIC_LABELS = {
+  publicar_producto: 'Publicar un producto',
+  configurar_tienda: 'Configurar mi tienda',
+  envios: 'Dudas de paquetería / envíos',
+  pagos: 'Cobros / pagos',
+  comprar_seguro: 'Comprar con seguridad',
+  comunidad_opf: 'Comunidad OPF (Sector Verde)',
+  reportar_problema: 'Reportar un problema',
+  otro: 'Otro',
+};
+const topicLabel = t => TOPIC_LABELS[t] || t || '—';
+
+const buildAckHtml = ({ ticket }) => {
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  const first = (ticket.requester?.name || '').split(/\s+/)[0] || '';
+  return `
+<p>Hola${first ? ' ' + esc(first) : ''},</p>
+<p>Recibimos tu mensaje en Xololo. Un consultor lo está revisando y te escribirá lo antes posible al correo <strong>${esc(
+    ticket.requester?.email || ''
+  )}</strong>.</p>
+<p>Guarda este folio por si necesitas referenciarlo: <strong>${esc(folio)}</strong></p>
+<p style="margin-top:18px;color:#6b7280;font-size:13px">Tema: ${esc(topicLabel(ticket.context?.topic))}<br/>
+Estado: ${esc(ticket.context?.state || '—')}</p>
+<p style="margin-top:14px">Mientras tanto, puedes explorar la plataforma en <a href="${MARKETPLACE_ROOT_URL}">${MARKETPLACE_ROOT_URL}</a>.</p>
+<p style="margin-top:18px;color:#6b7280;font-size:12px">Si no fuiste tú quien envió este mensaje, ignóralo.</p>
+`;
+};
+
+const buildOpsHtml = ({ ticket }) => {
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  return `
+<p><strong>Nuevo contacto</strong> — folio ${esc(folio)}</p>
+<table style="border-collapse:collapse;font-size:14px">
+  <tr><td style="padding:4px 10px;color:#6b7280">Nombre</td><td style="padding:4px 10px"><strong>${esc(
+    ticket.requester?.name || '—'
+  )}</strong></td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Email</td><td style="padding:4px 10px"><a href="mailto:${esc(
+    ticket.requester?.email || ''
+  )}">${esc(ticket.requester?.email || '—')}</a></td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Teléfono</td><td style="padding:4px 10px">${esc(
+    ticket.requester?.phone || '—'
+  )}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Estado</td><td style="padding:4px 10px">${esc(
+    ticket.context?.state || '—'
+  )}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Tema</td><td style="padding:4px 10px">${esc(
+    topicLabel(ticket.context?.topic)
+  )}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280;vertical-align:top">Mensaje</td><td style="padding:4px 10px;white-space:pre-wrap">${esc(
+    ticket.message || '—'
+  )}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Origen</td><td style="padding:4px 10px">${esc(
+    ticket.source || 'web_form'
+  )}</td></tr>
+</table>
+<p style="margin-top:14px;color:#6b7280;font-size:12px">La asignación automática llega en PR 3. Por ahora este lead queda en la cola abierta.</p>
+`;
+};
+
+const resendPost = async ({ to, subject, html, bodyText, replyTo, actor }) => {
+  const apiKey = process.env.RESEND_API_KEY;
+  const fromName = process.env.EMAIL_FROM_NAME || 'Xololo';
+  const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@xololo.mx';
+  const effectiveReply = replyTo || process.env.EMAIL_REPLY_TO || fromAddress;
+
+  if (!apiKey) {
+    // eslint-disable-next-line no-console
+    console.log(`[contactEmail] → ${to} · "${subject}" (LOG ONLY, sin RESEND_API_KEY)`);
+    return { ok: true, sent: false, mode: 'log_only', to };
+  }
+
+  const wrapped = renderEmailHtml({
+    actor: actor || 'buyer',
+    seller: null,
+    title: subject,
+    bodyHtml: html,
+    bodyText,
+    cta: null,
+  });
+
+  try {
+    const res = await fetch(RESEND_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromAddress}>`,
+        to,
+        subject,
+        html: wrapped,
+        reply_to: effectiveReply,
+      }),
+    });
+    if (!res.ok) {
+      // eslint-disable-next-line no-console
+      console.warn(`[contactEmail] resend status ${res.status}`);
+      return { ok: false, reason: 'resend_failed', status: res.status };
+    }
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, sent: true, id: data.id };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[contactEmail]', e?.message);
+    return { ok: false, reason: 'network_error' };
+  }
+};
+
+const sendContactAck = async ({ ticket }) => {
+  const to = ticket?.requester?.email;
+  if (!to) return { ok: false, reason: 'no_recipient' };
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  const subject = `Recibimos tu mensaje — folio ${folio}`;
+  const html = buildAckHtml({ ticket });
+  const bodyText =
+    `Hola,\n\nRecibimos tu mensaje en Xololo. Un consultor lo está revisando y te escribirá lo antes posible.\n\n` +
+    `Folio: ${folio}\nTema: ${topicLabel(ticket.context?.topic)}\n\n` +
+    `Mientras tanto, puedes explorar la plataforma en ${MARKETPLACE_ROOT_URL}.`;
+  return resendPost({ to, subject, html, bodyText, actor: 'buyer' });
+};
+
+const sendContactOpsNotice = async ({ ticket }) => {
+  const to = OPS_INBOX;
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  const subject = `[Xololo CRM] Nuevo contacto · ${
+    ticket.requester?.name || 'sin nombre'
+  } · ${folio}`;
+  const html = buildOpsHtml({ ticket });
+  const bodyText =
+    `Nuevo contacto (${folio})\n` +
+    `Nombre: ${ticket.requester?.name || '—'}\n` +
+    `Email:  ${ticket.requester?.email || '—'}\n` +
+    `Tel:    ${ticket.requester?.phone || '—'}\n` +
+    `Estado: ${ticket.context?.state || '—'}\n` +
+    `Tema:   ${topicLabel(ticket.context?.topic)}\n\n` +
+    `Mensaje:\n${ticket.message || '—'}\n`;
+  const replyTo = ticket.requester?.email || undefined;
+  return resendPost({ to, subject, html, bodyText, replyTo, actor: 'seller' });
+};
+
+module.exports = {
+  sendContactAck,
+  sendContactOpsNotice,
+  TOPIC_LABELS,
+};

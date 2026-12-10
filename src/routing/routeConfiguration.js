@@ -42,6 +42,8 @@ const PlanesPage = loadable(() => import(/* webpackChunkName: "PlanesPage" */ '.
 const XololearPage = loadable(() => import(/* webpackChunkName: "XololearPage" */ '../containers/XololearPage/XololearPage'));
 // XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 3 vista pública.
 const QuotePublicPage = loadable(() => import(/* webpackChunkName: "QuotePublicPage" */ '../containers/QuotePublicPage/QuotePublicPage'));
+// XOLOLO 2026-12-10 — Xololo CRM PR 1: página pública /contacto.
+const ContactPage = loadable(() => import(/* webpackChunkName: "ContactPage" */ '../containers/ContactPage/ContactPage'));
 const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
@@ -185,6 +187,13 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/presupuesto/:token',
       name: 'QuotePublicPage',
       component: QuotePublicPage,
+    },
+    // XOLOLO 2026-12-10 — Xololo CRM PR 1: página pública /contacto.
+    // Sin loadData: form puro que POSTea a /api/contact/submit.
+    {
+      path: '/contacto',
+      name: 'ContactPage',
+      component: ContactPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint

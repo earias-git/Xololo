@@ -1,0 +1,132 @@
+// XOLOLO 2026-12-10 — Xololo CRM PR 1 storage de tickets de contacto.
+//
+// Mismo patrón que quotesStorage: R2 con 3 índices que se escriben en
+// paralelo al crear. Para PR 1 no necesitamos todos los índices, pero los
+// dejamos listos para PR 2 (inbox de consultores) y PR 3 (asignación).
+//
+//   contact/by-id/{id}.json              ← fuente de verdad
+//   contact/by-token/{token}.json        ← alias { id } para resolución
+//                                          pública (inbound email en PR 5)
+//   contact/open/{createdAtDesc}-{id}.json
+//                                        ← cola de no-asignados y abiertos,
+//                                          listado en /ops/contact
+//
+// Las 3 copias contienen el JSON completo. Para PR 2 agregaremos
+// contact/by-consultant/{userId}/... al asignar.
+
+const {
+  S3Client,
+  GetObjectCommand,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  ListObjectsV2Command,
+} = require('@aws-sdk/client-s3');
+
+let r2 = null;
+const getR2 = () => {
+  if (r2) return r2;
+  const endpoint = process.env.R2_ENDPOINT;
+  const accessKeyId = process.env.R2_ACCESS_KEY_ID;
+  const secretAccessKey = process.env.R2_SECRET_ACCESS_KEY;
+  if (!endpoint || !accessKeyId || !secretAccessKey) return null;
+  r2 = new S3Client({
+    region: 'auto',
+    endpoint,
+    credentials: { accessKeyId, secretAccessKey },
+  });
+  return r2;
+};
+const BUCKET = () => process.env.R2_BUCKET || 'xololo-media';
+
+const keyById = id => `contact/by-id/${id}.json`;
+const keyByToken = token => `contact/by-token/${token}.json`;
+const keyOpenPrefix = () => `contact/open/`;
+const keyOpen = (createdAt, id) => {
+  const secs = Math.floor(new Date(createdAt).getTime() / 1000);
+  const desc = String(99999999999 - secs).padStart(11, '0');
+  return `${keyOpenPrefix()}${desc}-${id}.json`;
+};
+
+const putObject = async (key, bodyJson) => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  await client.send(
+    new PutObjectCommand({
+      Bucket: BUCKET(),
+      Key: key,
+      Body: JSON.stringify(bodyJson),
+      ContentType: 'application/json',
+    })
+  );
+};
+
+const getObjectJson = async key => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  try {
+    const resp = await client.send(new GetObjectCommand({ Bucket: BUCKET(), Key: key }));
+    const str = await resp.Body.transformToString('utf-8');
+    return JSON.parse(str);
+  } catch (e) {
+    if (e?.name === 'NoSuchKey' || e?.$metadata?.httpStatusCode === 404) return null;
+    throw e;
+  }
+};
+
+const deleteObject = async key => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  await client.send(new DeleteObjectCommand({ Bucket: BUCKET(), Key: key }));
+};
+
+const createTicket = async ticket => {
+  await Promise.all([
+    putObject(keyById(ticket.id), ticket),
+    putObject(keyByToken(ticket.token), { id: ticket.id }),
+    putObject(keyOpen(ticket.createdAt, ticket.id), ticket),
+  ]);
+  return ticket;
+};
+
+const getTicketById = async id => getObjectJson(keyById(id));
+
+const getTicketByToken = async token => {
+  const alias = await getObjectJson(keyByToken(token));
+  if (!alias?.id) return null;
+  return getTicketById(alias.id);
+};
+
+const listOpenTickets = async ({ limit = 50, continuationToken } = {}) => {
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  const resp = await client.send(
+    new ListObjectsV2Command({
+      Bucket: BUCKET(),
+      Prefix: keyOpenPrefix(),
+      MaxKeys: Math.min(Math.max(1, limit), 200),
+      ContinuationToken: continuationToken || undefined,
+    })
+  );
+  const keys = (resp.Contents || []).map(c => c.Key);
+  const items = await Promise.all(keys.map(k => getObjectJson(k).catch(() => null)));
+  return {
+    items: items.filter(Boolean),
+    nextContinuationToken: resp.NextContinuationToken || null,
+  };
+};
+
+const deleteTicket = async ticket => {
+  await Promise.all([
+    deleteObject(keyById(ticket.id)),
+    deleteObject(keyByToken(ticket.token)),
+    deleteObject(keyOpen(ticket.createdAt, ticket.id)),
+  ]);
+};
+
+module.exports = {
+  createTicket,
+  getTicketById,
+  getTicketByToken,
+  listOpenTickets,
+  deleteTicket,
+};

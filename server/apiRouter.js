@@ -46,6 +46,8 @@ const uploadLegalDoc = require('./api/upload-legal-doc');
 const sellerLegalDocs = require('./api/seller-legal-docs');
 // XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 1 backbone.
 const quotes = require('./api/quotes');
+// XOLOLO 2026-12-10 — Xololo CRM PR 1: endpoint público /api/contact/submit.
+const contact = require('./api/contact');
 const adminLegalDocs = require('./api/admin-legal-docs');
 const adminTaxReviews = require('./api/admin-tax-reviews');
 const adminCheck = require('./api/admin-check');
@@ -268,6 +270,10 @@ router.post('/quotes/accept/:token', bodyParser.json(), quotes.accept);
 router.post('/quotes/revoke', bodyParser.json(), quotes.revoke);
 router.post('/quotes/send-email', bodyParser.json(), quotes.sendEmail);
 router.post('/quotes/update', bodyParser.json(), quotes.update);
+
+// XOLOLO 2026-12-10 — Xololo CRM PR 1: submit público de /contacto.
+router.post('/contact/submit', bodyParser.json(), contact.submit);
+
 // Admin: cola de revisión + aprobar/rechazar un documento.
 // XOLOLO 2026-10-27: todo /admin/* comparte rate-limit ops. Login y
 // bootstrap tienen el bucket auth adicional (más estricto).
