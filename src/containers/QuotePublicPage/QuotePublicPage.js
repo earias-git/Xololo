@@ -30,6 +30,7 @@ import { showListing } from '../ListingPage/ListingPage.duck';
 import { Page, LayoutSingleColumn, IconSpinner } from '../../components';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
+import xololoLogoPrint from '../../assets/xololo-logo-desktop.png';
 
 const { UUID } = sdkTypes;
 
@@ -646,7 +647,7 @@ const QuotePublicPage = () => {
           {quote.conditions ? (
             <p style={{ whiteSpace: 'pre-line', margin: 0 }}>{quote.conditions}</p>
           ) : null}
-          <p style={{ margin: quote.conditions ? '8px 0 0' : 0, fontWeight: 500 }}>
+          <p style={{ margin: quote.conditions ? '6px 0 0' : 0 }}>
             Vigencia: {quote.ttlDays} días (válido hasta {formatDate(quote.expiresAt)}).
           </p>
         </section>
@@ -668,6 +669,17 @@ const QuotePublicPage = () => {
           </div>
           <div className={css.footerXololo}>🛡️ Xololo compra segura · xololo.mx</div>
         </footer>
+
+        {/* XOLOLO 2026-12-10 — Bloque de marca solo para la impresión.
+            En pantalla queda oculto; en el PDF reemplaza al footer global
+            del sitio con un cierre compacto (logo + tagline). */}
+        <div className={css.printBrand} aria-hidden="true">
+          <img src={xololoLogoPrint} alt="" className={css.printBrandLogo} />
+          <p className={css.printBrandTagline}>
+            Compra con confianza. Vende con seguridad. El marketplace mexicano donde tu dinero se
+            libera solo cuando recibes lo acordado.
+          </p>
+        </div>
 
         {/* Acciones (no se imprimen) */}
         <div className={css.actions} data-print-hide>
