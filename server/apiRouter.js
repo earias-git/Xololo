@@ -757,6 +757,12 @@ router.post(
   bodyParser.json(),
   adminContact.closeTicket
 );
+router.post(
+  '/admin/contact/:id/assign',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.assignTicket
+);
 router.get(
   '/admin/consultants',
   adminAuth.requireOperator({ requireMfa: false }),

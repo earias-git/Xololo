@@ -17,6 +17,7 @@ const {
   getTicketById,
   listOpenTickets,
   markTicketClosed,
+  updateTicket,
 } = require('../api-util/contactStorage');
 const {
   listConsultants,
@@ -24,6 +25,11 @@ const {
   getConsultant,
   removeConsultant,
 } = require('../api-util/consultantsStorage');
+const {
+  chooseConsultantForTicket,
+  buildAssignedTo,
+} = require('../api-util/contactAssignment');
+const { sendConsultantAssignedEmail } = require('../api-util/contactEmail');
 
 // ---------------------------------------------------------------------
 // Tickets
@@ -56,6 +62,64 @@ const getDetail = async (req, res) => {
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('[admin-contact.getDetail]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// XOLOLO 2026-12-10 — PR 3: asignación manual o re-ejecución del motor.
+// Body { consultantUserId: '...' } → asigna manualmente a ese user.
+// Body { runAuto: true }            → re-ejecuta las reglas del motor.
+const assignTicket = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) return res.status(400).json({ error: 'id_required' });
+    const ticket = await getTicketById(id);
+    if (!ticket) return res.status(404).json({ error: 'not_found' });
+
+    const body = req.body || {};
+    const consultantUserId = String(body.consultantUserId || '').trim();
+    const runAuto = body.runAuto === true;
+
+    let consultant = null;
+    let reason = 'manual';
+    if (consultantUserId) {
+      consultant = await getConsultant(consultantUserId);
+      if (!consultant) return res.status(400).json({ error: 'consultant_not_found' });
+      reason = 'manual';
+    } else if (runAuto) {
+      const r = await chooseConsultantForTicket(ticket);
+      consultant = r.consultant;
+      reason = r.reason;
+      if (!consultant) return res.status(200).json({ ok: true, assignedTo: null, reason });
+    } else {
+      return res.status(400).json({ error: 'consultantUserId_or_runAuto_required' });
+    }
+
+    const assignedTo = buildAssignedTo({ consultant, reason });
+    ticket.assignedTo = assignedTo;
+    if (ticket.status === 'open') ticket.status = 'in_progress';
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+    ticket.history.push({
+      at: assignedTo.assignedAt,
+      by: req.operator?.email || 'ops',
+      type: consultantUserId ? 'manual_assigned' : 'auto_assigned',
+      note: `rule=${reason}`,
+    });
+    await updateTicket(ticket);
+
+    // Email al consultor nuevo; no bloquea la respuesta si Resend falla.
+    let email = { ok: false, sent: false };
+    try {
+      email = await sendConsultantAssignedEmail({ ticket, consultant });
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[admin-contact.assign email]', e?.message);
+    }
+
+    return res.json({ ok: true, ticket, assignedTo, reason, consultantEmail: !!email?.ok });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.assignTicket]', e?.message);
     return res.status(500).json({ error: 'server_error' });
   }
 };
@@ -149,5 +213,6 @@ module.exports = {
   listOpen,
   getDetail,
   closeTicket,
+  assignTicket,
   consultants: { list, upsert, remove },
 };

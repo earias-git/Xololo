@@ -21,12 +21,17 @@
 
 const crypto = require('crypto');
 
-const { createTicket } = require('../api-util/contactStorage');
+const { createTicket, updateTicket } = require('../api-util/contactStorage');
 const {
   sendContactAck,
   sendContactOpsNotice,
+  sendConsultantAssignedEmail,
   TOPIC_LABELS,
 } = require('../api-util/contactEmail');
+const {
+  chooseConsultantForTicket,
+  buildAssignedTo,
+} = require('../api-util/contactAssignment');
 
 // Estados mexicanos. El form del cliente debe mandar uno de estos
 // (o vacío). El objetivo es que PR 3 los pueda usar para enrutar.
@@ -126,10 +131,45 @@ const submit = async (req, res) => {
 
     await createTicket(ticket);
 
-    // Emails en paralelo; si uno falla no rompemos el flujo del user.
-    const [ackResult, opsResult] = await Promise.all([
+    // XOLOLO 2026-12-10 — PR 3: intenta asignar automáticamente. Si hay
+    // match, reescribe el ticket con assignedTo + evento 'auto_assigned'
+    // y dispara email al consultor. Si falla, no rompemos el flujo del
+    // user: queda sin asignar y OPS lo ve en /ops/contact.
+    let assignmentResult = { consultant: null, reason: 'skipped' };
+    try {
+      assignmentResult = await chooseConsultantForTicket(ticket);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[contact.submit assignment]', e?.message);
+    }
+    const assignedTo = buildAssignedTo(assignmentResult);
+    if (assignedTo) {
+      ticket.assignedTo = assignedTo;
+      ticket.status = 'in_progress';
+      ticket.history.push({
+        at: assignedTo.assignedAt,
+        by: 'system',
+        type: 'auto_assigned',
+        note: `rule=${assignmentResult.reason}`,
+      });
+      try {
+        await updateTicket(ticket);
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[contact.submit updateTicket]', e?.message);
+      }
+    }
+
+    // Emails en paralelo; si alguno falla no rompemos el flujo.
+    const [ackResult, opsResult, consultantResult] = await Promise.all([
       sendContactAck({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
       sendContactOpsNotice({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
+      assignedTo
+        ? sendConsultantAssignedEmail({
+            ticket,
+            consultant: assignmentResult.consultant,
+          }).catch(e => ({ ok: false, reason: e?.message }))
+        : Promise.resolve({ ok: true, sent: false, mode: 'not_assigned' }),
     ]);
 
     return res.status(201).json({
@@ -138,6 +178,9 @@ const submit = async (req, res) => {
       folio: ticket.id.slice(0, 8).toUpperCase(),
       ackEmail: ackResult?.ok ?? false,
       opsEmail: opsResult?.ok ?? false,
+      assignedTo: assignedTo || null,
+      assignmentReason: assignmentResult.reason,
+      consultantEmail: consultantResult?.ok ?? false,
     });
   } catch (e) {
     // eslint-disable-next-line no-console

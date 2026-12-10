@@ -69,11 +69,24 @@ const folio = id => (id || '').slice(0, 8).toUpperCase();
 // Tickets tab
 // ---------------------------------------------------------------------
 
+const ASSIGN_REASON_LABEL = {
+  history: 'Historial (mismo cliente que antes)',
+  community: 'Comunidad',
+  state: 'Estado',
+  topic: 'Tema',
+  manual: 'Manual (OPS)',
+  no_match: 'Sin match',
+  no_active_consultants: 'No hay consultores activos',
+};
+
 const TicketsTab = () => {
   const [state, setState] = useState({ loading: true, items: [], error: null });
   const [selectedId, setSelectedId] = useState(null);
   const [detail, setDetail] = useState({ loading: false, ticket: null, error: null });
   const [closing, setClosing] = useState(false);
+  const [consultantPool, setConsultantPool] = useState([]);
+  const [assigning, setAssigning] = useState(false);
+  const [assignPick, setAssignPick] = useState('');
 
   const load = useCallback(() => {
     setState({ loading: true, items: [], error: null });
@@ -91,11 +104,16 @@ const TicketsTab = () => {
 
   useEffect(() => {
     load();
+    // Pool de consultores activos para el selector de asignación manual.
+    api('/api/admin/consultants?active=true').then(r => {
+      if (r.ok) setConsultantPool(r.data.items || []);
+    });
   }, [load]);
 
   useEffect(() => {
     if (!selectedId) {
       setDetail({ loading: false, ticket: null, error: null });
+      setAssignPick('');
       return;
     }
     setDetail({ loading: true, ticket: null, error: null });
@@ -106,10 +124,53 @@ const TicketsTab = () => {
           return;
         }
         setDetail({ loading: false, ticket: r.data.ticket, error: null });
+        setAssignPick(r.data.ticket?.assignedTo?.userId || '');
       },
       e => setDetail({ loading: false, ticket: null, error: e.message })
     );
   }, [selectedId]);
+
+  const reload = useCallback(() => {
+    load();
+    if (selectedId) {
+      api(`/api/admin/contact/${selectedId}`).then(r => {
+        if (r.ok) setDetail({ loading: false, ticket: r.data.ticket, error: null });
+      });
+    }
+  }, [load, selectedId]);
+
+  const assignManual = async () => {
+    if (!detail.ticket || !assignPick) return;
+    setAssigning(true);
+    const r = await api(`/api/admin/contact/${detail.ticket.id}/assign`, {
+      method: 'POST',
+      body: { consultantUserId: assignPick },
+    });
+    setAssigning(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos asignar');
+      return;
+    }
+    reload();
+  };
+
+  const runAuto = async () => {
+    if (!detail.ticket) return;
+    setAssigning(true);
+    const r = await api(`/api/admin/contact/${detail.ticket.id}/assign`, {
+      method: 'POST',
+      body: { runAuto: true },
+    });
+    setAssigning(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos correr el motor');
+      return;
+    }
+    if (!r.data?.assignedTo) {
+      alert(`El motor no encontró match. Razón: ${r.data?.reason || 'no_match'}`);
+    }
+    reload();
+  };
 
   const closeTicket = async () => {
     if (!detail.ticket) return;
@@ -189,6 +250,15 @@ const TicketsTab = () => {
               >
                 {t.message}
               </div>
+              {t.assignedTo ? (
+                <div style={{ marginTop: 6, fontSize: 11, color: '#4f46e5' }}>
+                  → {t.assignedTo.name || t.assignedTo.email} <span style={{ color: '#9ca3af' }}>({ASSIGN_REASON_LABEL[t.assignedTo.reason] || t.assignedTo.reason})</span>
+                </div>
+              ) : (
+                <div style={{ marginTop: 6, fontSize: 11, color: '#d97706' }}>
+                  Sin asignar
+                </div>
+              )}
             </button>
           ))}
         </div>
@@ -236,6 +306,65 @@ const TicketsTab = () => {
             <div style={{ marginTop: 12, fontSize: 13, whiteSpace: 'pre-wrap', color: '#111827' }}>
               {detail.ticket.message}
             </div>
+
+            {/* Asignación del ticket */}
+            <div
+              style={{
+                marginTop: 14,
+                padding: 10,
+                background: detail.ticket.assignedTo ? '#eef2ff' : '#fef3c7',
+                border: `1px solid ${detail.ticket.assignedTo ? '#c7d2fe' : '#fcd34d'}`,
+                borderRadius: 6,
+                fontSize: 13,
+              }}
+            >
+              {detail.ticket.assignedTo ? (
+                <>
+                  <div>
+                    Asignado a <strong>{detail.ticket.assignedTo.name || detail.ticket.assignedTo.email}</strong>
+                    <span style={{ color: '#6b7280', marginLeft: 6 }}>
+                      · {ASSIGN_REASON_LABEL[detail.ticket.assignedTo.reason] || detail.ticket.assignedTo.reason}
+                    </span>
+                  </div>
+                  {detail.ticket.assignedTo.email ? (
+                    <div style={{ fontSize: 12, color: '#6b7280' }}>{detail.ticket.assignedTo.email}</div>
+                  ) : null}
+                </>
+              ) : (
+                <div><strong>Sin asignar.</strong> Usa el selector o corre el motor automático.</div>
+              )}
+              <div style={{ marginTop: 8, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                <select
+                  value={assignPick}
+                  onChange={e => setAssignPick(e.target.value)}
+                  style={{ padding: '6px 8px', fontSize: 12, borderRadius: 4, border: '1px solid #cbd5e1', minWidth: 180 }}
+                >
+                  <option value="">— elige consultor —</option>
+                  {consultantPool.map(c => (
+                    <option key={c.userId} value={c.userId}>
+                      {c.displayName || c.email}
+                    </option>
+                  ))}
+                </select>
+                <button
+                  type="button"
+                  onClick={assignManual}
+                  disabled={!assignPick || assigning}
+                  style={{ padding: '6px 10px', fontSize: 12, cursor: !assignPick || assigning ? 'not-allowed' : 'pointer' }}
+                >
+                  Asignar manualmente
+                </button>
+                <button
+                  type="button"
+                  onClick={runAuto}
+                  disabled={assigning}
+                  style={{ padding: '6px 10px', fontSize: 12, cursor: assigning ? 'wait' : 'pointer' }}
+                >
+                  Correr motor
+                </button>
+              </div>
+            </div>
+
             <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
               <a
                 href={`mailto:${detail.ticket.requester?.email}?subject=Xololo%20%E2%80%94%20Folio%20${folio(detail.ticket.id)}`}

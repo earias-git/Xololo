@@ -14,6 +14,8 @@
 // Las 3 copias contienen el JSON completo. Para PR 2 agregaremos
 // contact/by-consultant/{userId}/... al asignar.
 
+const crypto = require('crypto');
+
 const {
   S3Client,
   GetObjectCommand,
@@ -46,6 +48,17 @@ const keyOpen = (createdAt, id) => {
   const desc = String(99999999999 - secs).padStart(11, '0');
   return `${keyOpenPrefix()}${desc}-${id}.json`;
 };
+
+// XOLOLO 2026-12-10 — PR 3 historial por requester. Hash del email con
+// SHA-256 trunc a 16 chars para que el prefijo sea estable y no exponga
+// el email en el keyspace. Un lead posterior con el mismo correo puede
+// descubrir al consultor que atendió al primero y seguir con él.
+const emailHash = email => {
+  const normalized = String(email || '').trim().toLowerCase();
+  return crypto.createHash('sha256').update(normalized).digest('hex').slice(0, 16);
+};
+const keyByEmailPrefix = email => `contact/by-email/${emailHash(email)}/`;
+const keyByEmail = (email, id) => `${keyByEmailPrefix(email)}${id}.json`;
 
 const putObject = async (key, bodyJson) => {
   const client = getR2();
@@ -80,12 +93,47 @@ const deleteObject = async key => {
 };
 
 const createTicket = async ticket => {
-  await Promise.all([
+  const writes = [
     putObject(keyById(ticket.id), ticket),
     putObject(keyByToken(ticket.token), { id: ticket.id }),
     putObject(keyOpen(ticket.createdAt, ticket.id), ticket),
-  ]);
+  ];
+  // Índice por email solo si hay email del requester — PR 3 lo usa para
+  // reconocer "mismo buyer que ya habíamos atendido" y mantener el
+  // consultor.
+  if (ticket.requester?.email) {
+    writes.push(
+      putObject(keyByEmail(ticket.requester.email, ticket.id), {
+        id: ticket.id,
+        createdAt: ticket.createdAt,
+        assignedTo: ticket.assignedTo || null,
+      })
+    );
+  }
+  await Promise.all(writes);
   return ticket;
+};
+
+// Devuelve los tickets previos del mismo requester (mismo email), más
+// recientes primero. PR 3 lo usa para "stickiness" de consultor.
+const listTicketsByRequesterEmail = async email => {
+  if (!email) return [];
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  const resp = await client.send(
+    new ListObjectsV2Command({
+      Bucket: BUCKET(),
+      Prefix: keyByEmailPrefix(email),
+      MaxKeys: 100,
+    })
+  );
+  const aliases = (resp.Contents || []).map(c => c.Key);
+  const aliasObjs = await Promise.all(aliases.map(k => getObjectJson(k).catch(() => null)));
+  // El alias ya lleva assignedTo/createdAt; si quieres el ticket completo
+  // leer by-id/{id}. Devolvemos la vista ligera para el motor.
+  return aliasObjs
+    .filter(Boolean)
+    .sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
 };
 
 // Re-persiste un ticket (actualiza by-id y la copia en la cola abierta
@@ -163,6 +211,7 @@ module.exports = {
   getTicketById,
   getTicketByToken,
   listOpenTickets,
+  listTicketsByRequesterEmail,
   deleteTicket,
   updateTicket,
   markTicketClosed,

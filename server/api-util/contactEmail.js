@@ -165,8 +165,54 @@ const sendContactOpsNotice = async ({ ticket }) => {
   return resendPost({ to, subject, html, bodyText, replyTo, actor: 'seller' });
 };
 
+// XOLOLO 2026-12-10 — PR 3: aviso al consultor asignado. Se dispara
+// después de que el motor de asignación (contactAssignment) le adjudicó
+// el ticket. El consultor ve quién pregunta, por qué + CTA al inbox OPS
+// /ops/contact (el inbox propio llega en PR 5).
+
+const buildConsultantHtml = ({ ticket, inboxUrl }) => {
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  const topic = topicLabel(ticket.context?.topic);
+  return `
+<p>Te asignaron un lead en Xololo CRM.</p>
+<table style="border-collapse:collapse;font-size:14px">
+  <tr><td style="padding:4px 10px;color:#6b7280">Folio</td><td style="padding:4px 10px"><strong>${esc(folio)}</strong></td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Nombre</td><td style="padding:4px 10px">${esc(ticket.requester?.name || '—')}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Email</td><td style="padding:4px 10px"><a href="mailto:${esc(ticket.requester?.email || '')}?subject=Xololo%20%E2%80%94%20Folio%20${esc(folio)}">${esc(ticket.requester?.email || '—')}</a></td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Teléfono</td><td style="padding:4px 10px">${esc(ticket.requester?.phone || '—')}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Estado</td><td style="padding:4px 10px">${esc(ticket.context?.state || '—')}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Tema</td><td style="padding:4px 10px">${esc(topic)}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Razón asignación</td><td style="padding:4px 10px"><code>${esc(ticket.assignedTo?.reason || '—')}</code></td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280;vertical-align:top">Mensaje</td><td style="padding:4px 10px;white-space:pre-wrap">${esc(ticket.message || '—')}</td></tr>
+</table>
+<p style="margin-top:14px">Responde directo al email del cliente — hasta que PR 5 habilite el reply trackeado el hilo no vuelve al CRM.</p>
+`;
+};
+
+const sendConsultantAssignedEmail = async ({ ticket, consultant }) => {
+  const to = consultant?.email;
+  if (!to) return { ok: false, reason: 'no_consultant_email' };
+  const folio = (ticket.id || '').slice(0, 8).toUpperCase();
+  const subject = `[Xololo CRM] Nuevo lead asignado · ${
+    ticket.requester?.name || 'sin nombre'
+  } · ${folio}`;
+  const inboxUrl = `${MARKETPLACE_ROOT_URL}/ops/contact`;
+  const html = buildConsultantHtml({ ticket, inboxUrl });
+  const bodyText =
+    `Lead asignado (${folio})\n` +
+    `Cliente: ${ticket.requester?.name || '—'} <${ticket.requester?.email || '—'}>\n` +
+    `Tel: ${ticket.requester?.phone || '—'}\n` +
+    `Estado: ${ticket.context?.state || '—'}\n` +
+    `Tema: ${topicLabel(ticket.context?.topic)}\n` +
+    `Razón: ${ticket.assignedTo?.reason || '—'}\n\n` +
+    `Mensaje:\n${ticket.message || '—'}\n`;
+  const replyTo = ticket.requester?.email || undefined;
+  return resendPost({ to, subject, html, bodyText, replyTo, actor: 'seller' });
+};
+
 module.exports = {
   sendContactAck,
   sendContactOpsNotice,
+  sendConsultantAssignedEmail,
   TOPIC_LABELS,
 };
