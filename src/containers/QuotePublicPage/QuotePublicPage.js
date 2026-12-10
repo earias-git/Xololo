@@ -12,16 +12,26 @@
 // en PR 4. Este PR solo transita la quote a 'accepted'.
 
 import React, { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useParams, useHistory } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet-async';
 
 import { apiBaseUrl } from '../../util/api';
+import { useConfiguration } from '../../context/configurationContext';
+import { useRouteConfiguration } from '../../context/routeConfigurationContext';
+import { createResourceLocatorString, findRouteByRouteName } from '../../util/routes';
+import { createSlug } from '../../util/urlHelpers';
+import { types as sdkTypes } from '../../util/sdkLoader';
 import { isScrollingDisabled } from '../../ducks/ui.duck';
 import { signup } from '../../ducks/auth.duck';
+import { getListingsById } from '../../ducks/marketplaceData.duck';
+import { initializeCardPaymentData } from '../../ducks/stripe.duck';
+import { showListing } from '../ListingPage/ListingPage.duck';
 import { Page, LayoutSingleColumn, IconSpinner } from '../../components';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
 import FooterContainer from '../FooterContainer/FooterContainer';
+
+const { UUID } = sdkTypes;
 
 import css from './QuotePublicPage.module.css';
 
@@ -209,6 +219,10 @@ const SignupExpressModal = ({ onClose, onSuccess, initialEmail, initialName, ini
 // ----------------------------------------------------------------------
 const QuotePublicPage = () => {
   const { token } = useParams();
+  const dispatch = useDispatch();
+  const history = useHistory();
+  const config = useConfiguration();
+  const routes = useRouteConfiguration();
   const scrollingDisabled = useSelector(isScrollingDisabled);
   const currentUser = useSelector(state => state.user?.currentUser);
   const isLogged = !!currentUser?.id;
@@ -272,16 +286,88 @@ const QuotePublicPage = () => {
         );
         return;
       }
-      // PR 4 construirá checkoutUrl. Por ahora redirige a inbox.
-      if (data.checkoutUrl) {
-        window.location.href = data.checkoutUrl;
-      } else {
-        alert(
-          '¡Presupuesto aceptado! El vendedor recibirá la notificación. Pronto te contactaremos para completar el pago.'
-        );
-        // Marcar el UI como accepted sin re-fetch para feedback inmediato.
-        setQuote(q => ({ ...q, status: 'accepted', acceptedAt: new Date().toISOString() }));
+
+      // XOLOLO 2026-12-10 — El server devuelve checkoutUrl, pero navegar
+      // con window.location.href es una recarga: CheckoutPage no tendría
+      // listing en props (history.action='POP') y su handlePageData haría
+      // NamedRedirect a ListingPage. Patrón correcto (mismo que CartPage):
+      //   1. Hidratar el listing principal vía SDK en el store Redux.
+      //   2. Dispatch CheckoutPage.setInitialValues con listing + orderData.
+      //   3. history.push al CheckoutPage — history.action='PUSH'.
+      // Así CheckoutPage lee listing de props y no redirige.
+      if (!quote?.items?.[0]?.listingId) {
+        alert('Presupuesto sin items válidos. Pide uno nuevo al vendedor.');
+        return;
       }
+      const primary = quote.items[0];
+      const rest = quote.items.slice(1);
+      const primaryUuid = new UUID(primary.listingId);
+
+      try {
+        await dispatch(showListing(primaryUuid, config));
+      } catch (e) {
+        // Si no cargamos el listing (listing borrado, acceso), fallback al
+        // viejo redirect — mejor landing en ListingPage que quedarse pegado.
+        if (data.checkoutUrl) window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      const listing = await new Promise(resolve => {
+        dispatch((_, getState) => {
+          const [l] = getListingsById(getState(), [primaryUuid]);
+          resolve(l || null);
+        });
+      });
+      if (!listing) {
+        if (data.checkoutUrl) window.location.href = data.checkoutUrl;
+        return;
+      }
+
+      const additionalCartItems = rest
+        .filter(i => i?.listingId)
+        .map(i => ({
+          listingId: i.listingId,
+          quantity: Math.max(1, Number(i.quantity) || 1),
+          title: i.snapshot?.title || '',
+          image: i.snapshot?.imageUrl || null,
+        }));
+
+      const xoloMethod = quote.delivery?.method;
+      const derivedDeliveryMethod =
+        xoloMethod === 'pickup'
+          ? 'pickup'
+          : xoloMethod
+          ? 'shipping'
+          : 'shipping';
+
+      const initialValues = {
+        listing,
+        orderData: {
+          quantity: Math.max(1, Number(primary.quantity) || 1),
+          deliveryMethod: derivedDeliveryMethod,
+          ...(xoloMethod ? { selectedShippingMethod: xoloMethod } : {}),
+          ...(additionalCartItems.length > 0 ? { additionalCartItems } : {}),
+          xololoQuoteToken: token,
+        },
+        confirmPaymentError: null,
+      };
+
+      const checkoutRoute = findRouteByRouteName('CheckoutPage', routes);
+      const saveToSessionStorage = !currentUser;
+      if (checkoutRoute?.setInitialValues) {
+        dispatch(checkoutRoute.setInitialValues(initialValues, saveToSessionStorage));
+      }
+      dispatch(initializeCardPaymentData());
+
+      const slug = createSlug(listing.attributes?.title || 'listing');
+      history.push(
+        createResourceLocatorString(
+          'CheckoutPage',
+          routes,
+          { id: primary.listingId, slug },
+          { quote: token }
+        )
+      );
     } finally {
       setAccepting(false);
     }

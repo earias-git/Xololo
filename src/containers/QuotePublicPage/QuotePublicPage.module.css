@@ -469,9 +469,14 @@
   .header {
     flex-direction: column;
   }
+  /* En column, flex-basis:320px aplica a altura → hueco gigante */
+  .sellerBlock {
+    flex: 0 0 auto;
+  }
   .metaBlock {
     text-align: left;
     min-width: auto;
+    flex: 0 0 auto;
   }
   .metaTitle {
     font-size: 18px;
