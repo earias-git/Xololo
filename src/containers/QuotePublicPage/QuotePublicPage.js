@@ -11,7 +11,8 @@
 // Cobro real (construir tx Sharetribe con lineItems + descuento) vive
 // en PR 4. Este PR solo transita la quote a 'accepted'.
 
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
+import QRCode from 'qrcode';
 import { useParams, useHistory } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet-async';
@@ -233,6 +234,35 @@ const QuotePublicPage = () => {
   const [error, setError] = useState(null);
   const [accepting, setAccepting] = useState(false);
   const [showSignup, setShowSignup] = useState(false);
+  const [qrDataUrl, setQrDataUrl] = useState(null);
+
+  // XOLOLO 2026-12-10 — URL pública del presupuesto para "Confirmar
+  // compra en:" + QR. En el PDF/print es la forma de que el buyer
+  // regrese al presupuesto desde una hoja impresa o compartida.
+  const publicQuoteUrl = useMemo(() => {
+    if (typeof window === 'undefined') return '';
+    return `${window.location.origin}/presupuesto/${token}`;
+  }, [token]);
+
+  useEffect(() => {
+    if (!publicQuoteUrl) return;
+    let cancelled = false;
+    QRCode.toDataURL(publicQuoteUrl, {
+      errorCorrectionLevel: 'M',
+      margin: 1,
+      width: 220,
+      color: { dark: '#1a1a1a', light: '#ffffff' },
+    })
+      .then(url => {
+        if (!cancelled) setQrDataUrl(url);
+      })
+      .catch(() => {
+        if (!cancelled) setQrDataUrl(null);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [publicQuoteUrl]);
 
   useEffect(() => {
     let active = true;
@@ -651,6 +681,31 @@ const QuotePublicPage = () => {
             Vigencia: {quote.ttlDays} días (válido hasta {formatDate(quote.expiresAt)}).
           </p>
         </section>
+
+        {/* XOLOLO 2026-12-10 — Link + QR para confirmar la compra desde
+            el PDF o una hoja impresa. En pantalla se muestra compacto; en
+            el print queda legible para escaneo. */}
+        {canAccept && publicQuoteUrl ? (
+          <section className={css.confirmBlock}>
+            <div className={css.confirmText}>
+              <h3 className={css.sectionTitle}>Confirmar compra en:</h3>
+              <a
+                href={publicQuoteUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className={css.confirmLink}
+              >
+                {publicQuoteUrl}
+              </a>
+              <p className={css.confirmHint}>
+                Escanea el código o abre el enlace para aceptar y pagar.
+              </p>
+            </div>
+            {qrDataUrl ? (
+              <img src={qrDataUrl} alt="QR del presupuesto" className={css.confirmQr} />
+            ) : null}
+          </section>
+        ) : null}
 
         {/* Footer legal */}
         <footer className={css.footer}>
