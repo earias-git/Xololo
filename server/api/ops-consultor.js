@@ -27,6 +27,7 @@ const {
   getTicketById,
   updateTicket,
   listTicketsByConsultantUserId,
+  linkProspectToSeller,
 } = require('../api-util/contactStorage');
 const {
   findConsultantByEmail,
@@ -383,6 +384,33 @@ const addNote = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------
+// POST /api/ops/consultor/prospects/:id/link-user
+// ---------------------------------------------------------------------
+
+const linkUser = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const ticket = await getTicketById(req.params.id);
+    ensureOwned(ticket, consultant);
+    const sellerUserId = String(req.body?.userId || '').trim();
+    if (!sellerUserId) return res.status(400).json({ error: 'userId_required' });
+    const updated = await linkProspectToSeller(ticket.id, sellerUserId, {
+      by: `consultant:${consultant.email}`,
+      note: `manual_link userId=${sellerUserId}`,
+    });
+    return res.json({ ok: true, ticket: updated });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    if (e?.message === 'ticket_not_found') {
+      return res.status(404).json({ error: 'not_found' });
+    }
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.linkUser]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
@@ -392,4 +420,5 @@ module.exports = {
   sendOutreach,
   getWaLink,
   addNote,
+  linkUser,
 };

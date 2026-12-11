@@ -18,6 +18,7 @@ const {
   listOpenTickets,
   markTicketClosed,
   updateTicket,
+  linkProspectToSeller,
 } = require('../api-util/contactStorage');
 const {
   listConsultants,
@@ -217,6 +218,31 @@ const remove = async (req, res) => {
 };
 
 // ---------------------------------------------------------------------
+// Link to seller (PR 9 — manual override)
+// ---------------------------------------------------------------------
+
+const linkUser = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) return res.status(400).json({ error: 'id_required' });
+    const sellerUserId = String(req.body?.userId || '').trim();
+    if (!sellerUserId) return res.status(400).json({ error: 'userId_required' });
+    const ticket = await linkProspectToSeller(id, sellerUserId, {
+      by: req.operator?.email || 'ops',
+      note: `manual_link userId=${sellerUserId}`,
+    });
+    return res.json({ ok: true, ticket });
+  } catch (e) {
+    if (e?.message === 'ticket_not_found') {
+      return res.status(404).json({ error: 'not_found' });
+    }
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.linkUser]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
 // Availability (PR 6 — scheduler Xololo)
 // ---------------------------------------------------------------------
 
@@ -253,6 +279,7 @@ module.exports = {
   getDetail,
   closeTicket,
   assignTicket,
+  linkUser,
   consultants: { list, upsert, remove },
   availability: { get: getAvailabilityHandler, put: putAvailabilityHandler },
 };

@@ -299,6 +299,68 @@ const OutreachModal = ({ ticket, consultant, onClose, onSent }) => {
   );
 };
 
+const LinkUserModal = ({ ticket, onClose, onSaved }) => {
+  const [userId, setUserId] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    const trimmed = userId.trim();
+    if (!trimmed) {
+      alert('Pega el userId del seller en Sharetribe.');
+      return;
+    }
+    setSaving(true);
+    const r = await api(`/api/ops/consultor/prospects/${ticket.id}/link-user`, {
+      method: 'POST',
+      body: { userId: trimmed },
+    });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos linkear.');
+      return;
+    }
+    onSaved(r.data.ticket);
+  };
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.5)',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        padding: '48px 16px',
+        zIndex: 55,
+        overflowY: 'auto',
+      }}
+    >
+      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 480, width: '100%' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Marcar prospecto como seller</h2>
+        <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6b7280' }}>
+          Si el prospecto ya creó su cuenta en Xololo y sabes su userId, pégalo aquí para enlazarlo.
+          Si se registra con el mismo email que capturaste, el enlace es automático al primer login.
+        </p>
+        <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
+          userId Sharetribe
+          <input
+            type="text"
+            value={userId}
+            onChange={e => setUserId(e.target.value.trim())}
+            placeholder="UUID del user en Sharetribe"
+            style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6, fontFamily: 'monospace' }}
+          />
+        </label>
+        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 14px' }}>Cancelar</button>
+          <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+            {saving ? 'Guardando…' : 'Enlazar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
 const NoteModal = ({ ticket, onClose, onSaved }) => {
   const [note, setNote] = useState('');
   const [nextMode, setNextMode] = useState('none');
@@ -546,6 +608,15 @@ const ProspectsTab = ({ consultant, tickets, reload }) => {
               <button type="button" onClick={() => setModal('note')} style={{ padding: '8px 14px', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}>
                 + Nota / siguiente reunión
               </button>
+              {!selected.convertedToSellerId ? (
+                <button type="button" onClick={() => setModal('link')} style={{ padding: '8px 14px', background: '#fff', border: '1px solid #047857', color: '#047857', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  Marcar como seller
+                </button>
+              ) : (
+                <span style={{ padding: '8px 14px', background: '#ecfdf5', border: '1px solid #a7f3d0', color: '#047857', borderRadius: 6, fontSize: 12, fontWeight: 600 }}>
+                  ✓ Seller · <code>{selected.convertedToSellerId.slice(0, 8)}</code>
+                </span>
+              )}
             </div>
 
             {Array.isArray(selected.history) && selected.history.length ? (
@@ -593,6 +664,16 @@ const ProspectsTab = ({ consultant, tickets, reload }) => {
       ) : null}
       {modal === 'note' && selected ? (
         <NoteModal
+          ticket={selected}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            reload();
+          }}
+        />
+      ) : null}
+      {modal === 'link' && selected ? (
+        <LinkUserModal
           ticket={selected}
           onClose={() => setModal(null)}
           onSaved={() => {

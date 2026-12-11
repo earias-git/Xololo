@@ -841,6 +841,27 @@ router.post(
   bodyParser.json(),
   opsConsultor.addNote
 );
+// XOLOLO 2026-12-11 — PR 9: link manual prospect → seller desde dashboard consultor.
+router.post(
+  '/ops/consultor/prospects/:id/link-user',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.linkUser
+);
+
+// XOLOLO 2026-12-11 — PR 9: admin manual link.
+router.post(
+  '/admin/contact/:id/link-user',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.linkUser
+);
+
+// XOLOLO 2026-12-11 — PR 9: claim-me — autenticado via Sharetribe SDK.
+// El client lo llama después de cargar currentUser para auto-linkear
+// prospects con el mismo email verificado.
+const crmClaim = require('./api/crm-claim');
+router.post('/crm/claim-me', bodyParser.json(), crmClaim.claimMe);
 
 // XOLOLO 2026-12-11 — PR 6: scheduler público (sin auth; gated por token
 // del ticket). El prospecto llega aquí desde el link del ack email.

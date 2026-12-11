@@ -235,6 +235,64 @@ const deleteTicket = async ticket => {
   ]);
 };
 
+// XOLOLO 2026-12-11 — PR 9: marca todos los prospects con el mismo email
+// como convertidos a seller (unclaimed → claimed). Idempotente: si ya
+// tenían convertedToSellerId no los toca. Devuelve los ids afectados.
+//
+// Se llama desde:
+//   · /api/crm/claim-me — después del login del user Sharetribe, con
+//     email + userId verificados por el SDK del server.
+//   · /api/admin/contact/:id/link-user — override manual desde OPS.
+//   · /api/ops/consultor/prospects/:id/link-user — override desde el
+//     dashboard del consultor (solo si es suyo).
+const linkProspectsByEmail = async (email, sellerUserId, { by = 'system', note = null } = {}) => {
+  if (!email || !sellerUserId) return { linked: 0, ids: [] };
+  const priors = await listTicketsByRequesterEmail(email);
+  if (!priors.length) return { linked: 0, ids: [] };
+  const now = new Date().toISOString();
+  const ids = [];
+  for (const prior of priors) {
+    const full = await getTicketById(prior.id);
+    if (!full) continue;
+    if (full.convertedToSellerId) continue; // ya claimed
+    full.convertedToSellerId = sellerUserId;
+    full.convertedAt = now;
+    full.history = Array.isArray(full.history) ? full.history : [];
+    full.history.push({
+      at: now,
+      by,
+      type: 'converted_to_seller',
+      note: note || `userId=${sellerUserId}`,
+    });
+    try {
+      await updateTicket(full);
+      ids.push(full.id);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[contactStorage.linkProspectsByEmail]', full.id, e?.message);
+    }
+  }
+  return { linked: ids.length, ids };
+};
+
+// XOLOLO 2026-12-11 — PR 9: link manual a un ticket específico por su id.
+const linkProspectToSeller = async (ticketId, sellerUserId, { by = 'ops', note = null } = {}) => {
+  const ticket = await getTicketById(ticketId);
+  if (!ticket) throw new Error('ticket_not_found');
+  const now = new Date().toISOString();
+  ticket.convertedToSellerId = sellerUserId;
+  ticket.convertedAt = now;
+  ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+  ticket.history.push({
+    at: now,
+    by,
+    type: 'converted_to_seller',
+    note: note || `userId=${sellerUserId}`,
+  });
+  await updateTicket(ticket);
+  return ticket;
+};
+
 // XOLOLO 2026-12-11 — PR 8: tickets donde el consultor es assignedTo.
 // Ordenados por createdAt desc (alias key lleva prefijo invertido).
 const listTicketsByConsultantUserId = async (consultantUserId, { limit = 200 } = {}) => {
@@ -260,6 +318,8 @@ module.exports = {
   listOpenTickets,
   listTicketsByRequesterEmail,
   listTicketsByConsultantUserId,
+  linkProspectsByEmail,
+  linkProspectToSeller,
   deleteTicket,
   updateTicket,
   markTicketClosed,

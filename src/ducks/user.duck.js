@@ -7,6 +7,7 @@ import { storableError } from '../util/errors';
 import { isUserAuthorized } from '../util/userHelpers';
 import { getCurrentWorkspace } from '../util/xololoTeam';
 import { queryTxAs } from '../util/apiAsWorkspace';
+import { apiBaseUrl } from '../util/api';
 import {
   getStatesNeedingProviderAttention,
   getStatesNeedingCustomerAttention,
@@ -244,6 +245,29 @@ const fetchCurrentUserPayloadCreator = (options, thunkAPI) => {
 
         if (!currentUser.attributes.emailVerified) {
           dispatch(fetchCurrentUserHasOrders());
+        }
+
+        // XOLOLO 2026-12-11 — Xololo CRM PR 9: auto-link prospects al
+        // user Sharetribe actual. Server verifica email via SDK (no
+        // confiamos en client). Fire-and-forget, 1 vez por sesión del
+        // browser para no spamear en cada full page load.
+        try {
+          if (
+            typeof window !== 'undefined' &&
+            currentUser.attributes?.emailVerified &&
+            !window.sessionStorage?.getItem('xlo_crm_claim_done')
+          ) {
+            window.sessionStorage.setItem('xlo_crm_claim_done', '1');
+            window
+              .fetch(`${apiBaseUrl()}/api/crm/claim-me`, {
+                method: 'POST',
+                credentials: 'include',
+                headers: { 'Content-Type': 'application/json' },
+              })
+              .catch(() => {});
+          }
+        } catch (_) {
+          // sessionStorage puede fallar en private mode; ignoramos.
         }
       }
 
