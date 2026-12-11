@@ -32,6 +32,7 @@ const {
   chooseConsultantForTicket,
   buildAssignedTo,
 } = require('../api-util/contactAssignment');
+const { getVideoForTopic } = require('../api-util/academyVideos');
 
 // Estados mexicanos. El form del cliente debe mandar uno de estos
 // (o vacío). El objetivo es que PR 3 los pueda usar para enrutar.
@@ -152,6 +153,35 @@ const submit = async (req, res) => {
         type: 'auto_assigned',
         note: `rule=${assignmentResult.reason}`,
       });
+    }
+
+    // XOLOLO 2026-12-11 — PR 4: recurso de Xololo Academy por tema. Si el
+    // mapping tiene un recurso para este topic, lo mandamos en el ack y
+    // lo persistimos en el ticket para que OPS vea qué video se envió.
+    let academyVideo = null;
+    try {
+      academyVideo = getVideoForTopic(ticket.context?.topic);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[contact.submit academyVideo]', e?.message);
+    }
+    if (academyVideo) {
+      ticket.academyVideoSent = {
+        slug: academyVideo.slug,
+        title: academyVideo.title,
+        videoUrl: academyVideo.videoUrl,
+        sentAt: new Date().toISOString(),
+      };
+      ticket.history.push({
+        at: ticket.academyVideoSent.sentAt,
+        by: 'system',
+        type: 'academy_video_queued',
+        note: `slug=${academyVideo.slug}`,
+      });
+    }
+
+    // Persiste el ticket con assignedTo + academyVideoSent si cambió algo.
+    if (assignedTo || academyVideo) {
       try {
         await updateTicket(ticket);
       } catch (e) {
@@ -162,7 +192,7 @@ const submit = async (req, res) => {
 
     // Emails en paralelo; si alguno falla no rompemos el flujo.
     const [ackResult, opsResult, consultantResult] = await Promise.all([
-      sendContactAck({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
+      sendContactAck({ ticket, academyVideo }).catch(e => ({ ok: false, reason: e?.message })),
       sendContactOpsNotice({ ticket }).catch(e => ({ ok: false, reason: e?.message })),
       assignedTo
         ? sendConsultantAssignedEmail({
@@ -181,6 +211,7 @@ const submit = async (req, res) => {
       assignedTo: assignedTo || null,
       assignmentReason: assignmentResult.reason,
       consultantEmail: consultantResult?.ok ?? false,
+      academyVideoSent: ticket.academyVideoSent || null,
     });
   } catch (e) {
     // eslint-disable-next-line no-console

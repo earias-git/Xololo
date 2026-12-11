@@ -307,6 +307,38 @@ const TicketsTab = () => {
               {detail.ticket.message}
             </div>
 
+            {/* XOLOLO 2026-12-11 — PR 4: recurso de Xololo Academy enviado */}
+            {detail.ticket.academyVideoSent ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 10,
+                  background: '#f0fdf4',
+                  border: '1px solid #bbf7d0',
+                  borderRadius: 6,
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ fontSize: 11, color: '#166534', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  Xololo Academy enviado
+                </div>
+                <div style={{ fontWeight: 600, color: '#111827' }}>
+                  {detail.ticket.academyVideoSent.title}
+                </div>
+                <a
+                  href={detail.ticket.academyVideoSent.videoUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ fontSize: 12, color: '#16a34a', wordBreak: 'break-all' }}
+                >
+                  {detail.ticket.academyVideoSent.videoUrl}
+                </a>
+                <div style={{ fontSize: 11, color: '#6b7280', marginTop: 4 }}>
+                  Enviado {timeAgo(detail.ticket.academyVideoSent.sentAt)}
+                </div>
+              </div>
+            ) : null}
+
             {/* Asignación del ticket */}
             <div
               style={{

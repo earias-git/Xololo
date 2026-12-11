@@ -36,7 +36,19 @@ const TOPIC_LABELS = {
 };
 const topicLabel = t => TOPIC_LABELS[t] || t || '—';
 
-const buildAckHtml = ({ ticket }) => {
+const buildAcademyBlock = ({ academyVideo }) => {
+  if (!academyVideo) return '';
+  return `
+<div style="margin-top:18px;padding:14px 16px;background:#f0fdf4;border:1px solid #bbf7d0;border-radius:8px">
+  <div style="font-size:12px;color:#166534;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">Xololo Academy</div>
+  <div style="font-size:15px;font-weight:600;color:#111827;margin-bottom:4px">Mientras esperas al consultor:</div>
+  <div style="font-size:14px;color:#111827;margin-bottom:6px"><strong>${esc(academyVideo.title)}</strong></div>
+  <div style="font-size:13px;color:#374151;margin-bottom:10px">${esc(academyVideo.description || '')}</div>
+  <a href="${esc(academyVideo.videoUrl)}" style="display:inline-block;padding:8px 14px;background:#16a34a;color:#fff;text-decoration:none;border-radius:6px;font-size:13px;font-weight:600">Ver recurso</a>
+</div>`;
+};
+
+const buildAckHtml = ({ ticket, academyVideo }) => {
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const first = (ticket.requester?.name || '').split(/\s+/)[0] || '';
   return `
@@ -47,6 +59,7 @@ const buildAckHtml = ({ ticket }) => {
 <p>Guarda este folio por si necesitas referenciarlo: <strong>${esc(folio)}</strong></p>
 <p style="margin-top:18px;color:#6b7280;font-size:13px">Tema: ${esc(topicLabel(ticket.context?.topic))}<br/>
 Estado: ${esc(ticket.context?.state || '—')}</p>
+${buildAcademyBlock({ academyVideo })}
 <p style="margin-top:14px">Mientras tanto, puedes explorar la plataforma en <a href="${MARKETPLACE_ROOT_URL}">${MARKETPLACE_ROOT_URL}</a>.</p>
 <p style="margin-top:18px;color:#6b7280;font-size:12px">Si no fuiste tú quien envió este mensaje, ignóralo.</p>
 `;
@@ -133,16 +146,20 @@ const resendPost = async ({ to, subject, html, bodyText, replyTo, actor }) => {
   }
 };
 
-const sendContactAck = async ({ ticket }) => {
+const sendContactAck = async ({ ticket, academyVideo }) => {
   const to = ticket?.requester?.email;
   if (!to) return { ok: false, reason: 'no_recipient' };
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const subject = `Recibimos tu mensaje — folio ${folio}`;
-  const html = buildAckHtml({ ticket });
+  const html = buildAckHtml({ ticket, academyVideo });
+  const academyText = academyVideo
+    ? `\n\nMientras esperas al consultor, Xololo Academy:\n${academyVideo.title}\n${academyVideo.videoUrl}\n`
+    : '';
   const bodyText =
     `Hola,\n\nRecibimos tu mensaje en Xololo. Un consultor lo está revisando y te escribirá lo antes posible.\n\n` +
-    `Folio: ${folio}\nTema: ${topicLabel(ticket.context?.topic)}\n\n` +
-    `Mientras tanto, puedes explorar la plataforma en ${MARKETPLACE_ROOT_URL}.`;
+    `Folio: ${folio}\nTema: ${topicLabel(ticket.context?.topic)}` +
+    academyText +
+    `\n\nMientras tanto, puedes explorar la plataforma en ${MARKETPLACE_ROOT_URL}.`;
   return resendPost({ to, subject, html, bodyText, actor: 'buyer' });
 };
 
