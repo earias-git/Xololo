@@ -1,0 +1,196 @@
+/* XOLOLO 2026-12-11 — Xololo CRM PR 6 /contacto/agendar/:token. */
+
+.root {
+  max-width: 820px;
+  margin: 0 auto;
+  padding: 48px 20px 120px;
+  box-sizing: border-box;
+}
+
+.header {
+  margin-bottom: 28px;
+}
+
+.title {
+  font-size: 32px;
+  font-weight: 700;
+  margin: 0 0 12px;
+  color: var(--colorBlack);
+  line-height: 1.15;
+}
+
+.subtitle {
+  font-size: 16px;
+  color: var(--colorGrey700, var(--colorBlack));
+  line-height: 1.5;
+  margin: 0;
+}
+
+.intro {
+  margin: 0 0 18px;
+  color: var(--colorGrey700, var(--colorBlack));
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.hint {
+  color: var(--colorGrey500);
+  font-size: 14px;
+  padding: 24px 0;
+}
+
+.errorText {
+  background: #fef2f2;
+  border: 1px solid #fca5a5;
+  color: #991b1b;
+  padding: 12px 16px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.days {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+}
+
+.day {
+  padding-top: 8px;
+}
+
+.dayTitle {
+  margin: 0 0 10px;
+  font-size: 15px;
+  font-weight: 700;
+  text-transform: capitalize;
+  color: var(--colorBlack);
+}
+
+.slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(96px, 1fr));
+  gap: 8px;
+}
+
+.slot {
+  padding: 10px 6px;
+  background: #ffffff;
+  border: 1px solid #d1d5db;
+  border-radius: 8px;
+  cursor: pointer;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  min-height: 44px;
+  transition: all 0.15s;
+}
+
+.slot:hover {
+  border-color: #4f46e5;
+  background: #eef2ff;
+}
+
+.slotSelected {
+  background: #4f46e5;
+  color: #ffffff;
+  border-color: #4f46e5;
+}
+
+.slotSelected:hover {
+  background: #4338ca;
+}
+
+.confirmBar {
+  position: sticky;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  margin-top: 28px;
+  padding: 14px 16px;
+  background: #ffffff;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.08);
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+
+.confirmSummary {
+  font-size: 14px;
+  color: var(--colorBlack);
+  min-width: 0;
+}
+
+.confirmBtn {
+  padding: 12px 22px;
+  background: #16a34a;
+  color: #ffffff;
+  border: none;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  min-height: 44px;
+}
+
+.confirmBtn:disabled {
+  background: #86efac;
+  cursor: wait;
+}
+
+.confirmedCard {
+  background: #ecfdf5;
+  border: 1px solid #a7f3d0;
+  border-radius: 12px;
+  padding: 28px;
+  color: #065f46;
+}
+
+.confirmedTitle {
+  margin: 0 0 12px;
+  font-size: 22px;
+  font-weight: 700;
+}
+
+.confirmedWhen {
+  font-size: 16px;
+  line-height: 1.5;
+  margin: 0 0 16px;
+  text-transform: capitalize;
+}
+
+.stateCard {
+  background: #fef3c7;
+  border: 1px solid #fcd34d;
+  border-radius: 12px;
+  padding: 24px 28px;
+  color: #78350f;
+}
+
+.stateTitle {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+}
+
+@media (max-width: 700px) {
+  .root {
+    padding: 28px 16px 120px;
+  }
+  .title {
+    font-size: 26px;
+  }
+  .slots {
+    grid-template-columns: repeat(auto-fill, minmax(84px, 1fr));
+  }
+  .confirmBar {
+    flex-direction: column;
+    align-items: stretch;
+  }
+  .confirmBtn {
+    width: 100%;
+  }
+}

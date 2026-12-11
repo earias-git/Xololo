@@ -49,16 +49,23 @@ const buildAcademyBlock = ({ academyVideo }) => {
 </div>`;
 };
 
-// XOLOLO 2026-12-11 — PR 5: bloque Calendly. Se renderiza SOLO si todas:
+// XOLOLO 2026-12-11 — PR 5/6: bloque Agendar. Se renderiza SOLO si todas:
 //  · ticket.context.wantsConsultant === true (el prospecto lo pidió)
 //  · ticket.context.topic ∈ SELLER_PROSPECT_TOPICS
-//  · ticket.assignedTo.calendlyUrl existe (consultor con link)
+//  · ticket.assignedTo existe (motor asignó consultor)
+//  · ticket.token existe (para gatear el scheduler propio)
 // Si falta alguna, no se incluye.
+//
+// PR 6 cambió el destino del CTA: ahora apunta al scheduler propio de
+// Xololo (/contacto/agendar/:token), no al Calendly del consultor. El
+// snapshot `calendlyUrl` en assignedTo queda como fallback informativo
+// pero el ack email ya no lo usa como link.
 const buildCalendlyBlock = ({ ticket }) => {
   if (!ticket?.context?.wantsConsultant) return '';
   if (!isSellerProspectTopic(ticket?.context?.topic)) return '';
-  const url = ticket?.assignedTo?.calendlyUrl;
-  if (!url) return '';
+  if (!ticket?.assignedTo) return '';
+  if (!ticket?.token) return '';
+  const url = `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(ticket.token)}`;
   const consultantName = ticket?.assignedTo?.name || 'un consultor Xololo';
   return `
 <div style="margin-top:18px;padding:16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px">
@@ -174,14 +181,15 @@ const sendContactAck = async ({ ticket, academyVideo }) => {
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const subject = `Recibimos tu mensaje — folio ${folio}`;
   const html = buildAckHtml({ ticket, academyVideo });
-  const calendlyUrl =
+  const schedulerUrl =
     ticket?.context?.wantsConsultant &&
     isSellerProspectTopic(ticket?.context?.topic) &&
-    ticket?.assignedTo?.calendlyUrl
-      ? ticket.assignedTo.calendlyUrl
+    ticket?.assignedTo &&
+    ticket?.token
+      ? `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(ticket.token)}`
       : null;
-  const calendlyText = calendlyUrl
-    ? `\n\nAgenda tu videollamada pre-venta:\n${calendlyUrl}\n`
+  const calendlyText = schedulerUrl
+    ? `\n\nAgenda tu videollamada pre-venta:\n${schedulerUrl}\n`
     : '';
   const academyText = academyVideo
     ? `\n\nMientras esperas al consultor, Xololo Academy:\n${academyVideo.title}\n${academyVideo.videoUrl}\n`

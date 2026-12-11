@@ -30,6 +30,10 @@ const {
   buildAssignedTo,
 } = require('../api-util/contactAssignment');
 const { sendConsultantAssignedEmail } = require('../api-util/contactEmail');
+const {
+  getAvailability,
+  putAvailability,
+} = require('../api-util/schedulerStorage');
 
 // ---------------------------------------------------------------------
 // Tickets
@@ -212,10 +216,43 @@ const remove = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------
+// Availability (PR 6 — scheduler Xololo)
+// ---------------------------------------------------------------------
+
+const getAvailabilityHandler = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) return res.status(400).json({ error: 'userId_required' });
+    const existing = await getAvailability(userId);
+    return res.json({ ok: true, availability: existing || null });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.getAvailability]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+const putAvailabilityHandler = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) return res.status(400).json({ error: 'userId_required' });
+    const existing = await getConsultant(userId);
+    if (!existing) return res.status(404).json({ error: 'consultant_not_found' });
+    const saved = await putAvailability(userId, req.body || {});
+    return res.json({ ok: true, availability: saved });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.putAvailability]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   listOpen,
   getDetail,
   closeTicket,
   assignTicket,
   consultants: { list, upsert, remove },
+  availability: { get: getAvailabilityHandler, put: putAvailabilityHandler },
 };

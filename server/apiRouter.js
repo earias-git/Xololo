@@ -781,6 +781,29 @@ router.post(
   adminContact.consultants.remove
 );
 
+// XOLOLO 2026-12-11 — PR 6: availability (scheduler) por consultor.
+router.get(
+  '/admin/consultants/:userId/availability',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.availability.get
+);
+router.put(
+  '/admin/consultants/:userId/availability',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminContact.availability.put
+);
+
+// XOLOLO 2026-12-11 — PR 6: scheduler público (sin auth; gated por token
+// del ticket). El prospecto llega aquí desde el link del ack email.
+const publicScheduler = require('./api/public-scheduler');
+router.get('/public/scheduler/:token', publicScheduler.getSchedulerContext);
+router.post(
+  '/public/scheduler/:token/book',
+  bodyParser.json(),
+  publicScheduler.book
+);
+
 // XOLOLO Track #27 Fase 2+3: cola de sellers con dinero retenido +
 // transfers reales a Stripe Connect. Gated por requireOperator.
 router.get(

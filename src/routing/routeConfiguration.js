@@ -44,6 +44,8 @@ const XololearPage = loadable(() => import(/* webpackChunkName: "XololearPage" *
 const QuotePublicPage = loadable(() => import(/* webpackChunkName: "QuotePublicPage" */ '../containers/QuotePublicPage/QuotePublicPage'));
 // XOLOLO 2026-12-10 — Xololo CRM PR 1: página pública /contacto.
 const ContactPage = loadable(() => import(/* webpackChunkName: "ContactPage" */ '../containers/ContactPage/ContactPage'));
+// XOLOLO 2026-12-11 — Xololo CRM PR 6: scheduler propio.
+const SchedulerPage = loadable(() => import(/* webpackChunkName: "SchedulerPage" */ '../containers/SchedulerPage/SchedulerPage'));
 const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
@@ -194,6 +196,13 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/contacto',
       name: 'ContactPage',
       component: ContactPage,
+    },
+    // XOLOLO 2026-12-11 — Xololo CRM PR 6: scheduler propio. El prospecto
+    // llega desde el CTA del ack email con su :token y agenda slot.
+    {
+      path: '/contacto/agendar/:token',
+      name: 'SchedulerPage',
+      component: SchedulerPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint

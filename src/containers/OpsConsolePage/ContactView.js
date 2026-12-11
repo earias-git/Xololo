@@ -313,14 +313,43 @@ const TicketsTab = () => {
               {detail.ticket.message}
             </div>
 
-            {/* XOLOLO 2026-12-11 — PR 5: videollamada pre-venta (Calendly) */}
-            {detail.ticket.context?.wantsConsultant ? (
+            {/* XOLOLO 2026-12-11 — PR 6: booking del scheduler Xololo */}
+            {detail.ticket.booking?.status === 'confirmed' ? (
               <div
                 style={{
                   marginTop: 14,
                   padding: 10,
-                  background: detail.ticket.assignedTo?.calendlyUrl ? '#eff6ff' : '#fef3c7',
-                  border: `1px solid ${detail.ticket.assignedTo?.calendlyUrl ? '#bfdbfe' : '#fcd34d'}`,
+                  background: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  borderRadius: 6,
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ fontSize: 11, color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  Videollamada agendada
+                </div>
+                <div style={{ fontWeight: 600, color: '#111827' }}>
+                  {new Date(detail.ticket.booking.scheduledAtUtc).toLocaleString('es-MX', {
+                    weekday: 'long',
+                    day: 'numeric',
+                    month: 'long',
+                    hour: '2-digit',
+                    minute: '2-digit',
+                    timeZone: detail.ticket.booking.timezone || 'America/Mexico_City',
+                  })} hrs
+                </div>
+                <div style={{ fontSize: 12, color: '#374151' }}>
+                  {detail.ticket.booking.durationMinutes || 30} min · con{' '}
+                  {detail.ticket.booking.consultantName || detail.ticket.booking.consultantEmail}
+                </div>
+              </div>
+            ) : detail.ticket.context?.wantsConsultant ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 10,
+                  background: '#eff6ff',
+                  border: '1px solid #bfdbfe',
                   borderRadius: 6,
                   fontSize: 13,
                 }}
@@ -328,26 +357,9 @@ const TicketsTab = () => {
                 <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
                   Videollamada pre-venta
                 </div>
-                {detail.ticket.assignedTo?.calendlyUrl ? (
-                  <>
-                    <div style={{ fontWeight: 600, color: '#111827' }}>
-                      El prospecto recibió el link Calendly del consultor asignado.
-                    </div>
-                    <a
-                      href={detail.ticket.assignedTo.calendlyUrl}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      style={{ fontSize: 12, color: '#2563eb', wordBreak: 'break-all' }}
-                    >
-                      {detail.ticket.assignedTo.calendlyUrl}
-                    </a>
-                  </>
-                ) : (
-                  <div style={{ fontWeight: 600, color: '#92400e' }}>
-                    Pidió videollamada pero el consultor asignado no tiene Calendly configurado.
-                    No se envió link. Agrégale uno en Consultores.
-                  </div>
-                )}
+                <div style={{ fontWeight: 600, color: '#111827' }}>
+                  El prospecto recibió el link del scheduler Xololo. Aún no agenda.
+                </div>
               </div>
             ) : null}
 
@@ -493,10 +505,213 @@ const emptyConsultant = () => ({
   specialties: { states: [], communities: [], topics: [] },
 });
 
+// XOLOLO 2026-12-11 — PR 6: editor de horarios del scheduler Xololo.
+const DAYS_UI = [
+  { key: 'mon', label: 'Lun' },
+  { key: 'tue', label: 'Mar' },
+  { key: 'wed', label: 'Mié' },
+  { key: 'thu', label: 'Jue' },
+  { key: 'fri', label: 'Vie' },
+  { key: 'sat', label: 'Sáb' },
+  { key: 'sun', label: 'Dom' },
+];
+
+const emptyAvailability = () => ({
+  timezone: 'America/Mexico_City',
+  slotDurationMinutes: 30,
+  leadTimeMinutes: 120,
+  windowDays: 14,
+  weeklySlots: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] },
+});
+
+const AvailabilityEditor = ({ userId, onClose }) => {
+  const [loading, setLoading] = useState(true);
+  const [avail, setAvail] = useState(emptyAvailability());
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!userId) return;
+    setLoading(true);
+    api(`/api/admin/consultants/${userId}/availability`).then(r => {
+      if (r.ok && r.data?.availability) {
+        setAvail({ ...emptyAvailability(), ...r.data.availability });
+      }
+      setLoading(false);
+    });
+  }, [userId]);
+
+  const addRange = day => {
+    setAvail(prev => ({
+      ...prev,
+      weeklySlots: {
+        ...prev.weeklySlots,
+        [day]: [...(prev.weeklySlots[day] || []), { start: '09:00', end: '13:00' }],
+      },
+    }));
+  };
+  const updateRange = (day, idx, field, value) => {
+    setAvail(prev => ({
+      ...prev,
+      weeklySlots: {
+        ...prev.weeklySlots,
+        [day]: prev.weeklySlots[day].map((r, i) => (i === idx ? { ...r, [field]: value } : r)),
+      },
+    }));
+  };
+  const removeRange = (day, idx) => {
+    setAvail(prev => ({
+      ...prev,
+      weeklySlots: {
+        ...prev.weeklySlots,
+        [day]: prev.weeklySlots[day].filter((_, i) => i !== idx),
+      },
+    }));
+  };
+
+  const save = async () => {
+    setSaving(true);
+    const r = await api(`/api/admin/consultants/${userId}/availability`, {
+      method: 'PUT',
+      body: avail,
+    });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos guardar los horarios.');
+      return;
+    }
+    onClose();
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.5)',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        padding: '48px 16px',
+        zIndex: 60,
+        overflowY: 'auto',
+      }}
+    >
+      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 640, width: '100%' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Horarios de scheduler Xololo</h2>
+        <p style={{ margin: '0 0 16px', fontSize: 12, color: '#6b7280' }}>
+          Define tus horarios recurrentes por día de la semana. Los prospectos verán slots libres
+          en /contacto/agendar/:token.
+        </p>
+        {loading ? (
+          <p>Cargando…</p>
+        ) : (
+          <>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: 8, marginBottom: 14 }}>
+              <label style={{ fontSize: 11, color: '#6b7280' }}>
+                Duración del slot
+                <select
+                  value={avail.slotDurationMinutes}
+                  onChange={e => setAvail({ ...avail, slotDurationMinutes: Number(e.target.value) })}
+                  style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
+                >
+                  {[15, 30, 45, 60].map(v => <option key={v} value={v}>{v} min</option>)}
+                </select>
+              </label>
+              <label style={{ fontSize: 11, color: '#6b7280' }}>
+                Reserva mín. (min)
+                <input
+                  type="number"
+                  min="0"
+                  max="10080"
+                  value={avail.leadTimeMinutes}
+                  onChange={e => setAvail({ ...avail, leadTimeMinutes: Number(e.target.value) })}
+                  style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
+                />
+              </label>
+              <label style={{ fontSize: 11, color: '#6b7280' }}>
+                Ventana (días)
+                <input
+                  type="number"
+                  min="1"
+                  max="60"
+                  value={avail.windowDays}
+                  onChange={e => setAvail({ ...avail, windowDays: Number(e.target.value) })}
+                  style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
+                />
+              </label>
+            </div>
+            <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 14 }}>
+              Zona horaria
+              <input
+                type="text"
+                value={avail.timezone}
+                onChange={e => setAvail({ ...avail, timezone: e.target.value })}
+                placeholder="America/Mexico_City"
+                style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
+              />
+            </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+              {DAYS_UI.map(({ key, label }) => (
+                <div key={key} style={{ padding: 10, border: '1px solid #e5e7eb', borderRadius: 6 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <strong style={{ fontSize: 13 }}>{label}</strong>
+                    <button
+                      type="button"
+                      onClick={() => addRange(key)}
+                      style={{ fontSize: 11, padding: '3px 8px', background: '#f3f4f6', border: '1px solid #e5e7eb', borderRadius: 4, cursor: 'pointer' }}
+                    >
+                      + rango
+                    </button>
+                  </div>
+                  {(avail.weeklySlots[key] || []).length === 0 ? (
+                    <div style={{ fontSize: 11, color: '#9ca3af' }}>Sin horario este día.</div>
+                  ) : (
+                    (avail.weeklySlots[key] || []).map((r, i) => (
+                      <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 4 }}>
+                        <input
+                          type="time"
+                          value={r.start}
+                          onChange={e => updateRange(key, i, 'start', e.target.value)}
+                          style={{ padding: 4, border: '1px solid #e5e7eb', borderRadius: 4, fontSize: 12 }}
+                        />
+                        <span style={{ fontSize: 11, color: '#6b7280' }}>a</span>
+                        <input
+                          type="time"
+                          value={r.end}
+                          onChange={e => updateRange(key, i, 'end', e.target.value)}
+                          style={{ padding: 4, border: '1px solid #e5e7eb', borderRadius: 4, fontSize: 12 }}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => removeRange(key, i)}
+                          style={{ fontSize: 11, color: '#991b1b', background: 'transparent', border: 'none', cursor: 'pointer' }}
+                        >
+                          borrar
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              ))}
+            </div>
+            <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+              <button type="button" onClick={onClose} style={{ padding: '8px 14px' }}>Cerrar</button>
+              <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+                {saving ? 'Guardando…' : 'Guardar horarios'}
+              </button>
+            </div>
+          </>
+        )}
+      </div>
+    </div>
+  );
+};
+
 const ConsultantsTab = () => {
   const [state, setState] = useState({ loading: true, items: [], error: null });
   const [editing, setEditing] = useState(null); // null | emptyConsultant | existing
   const [saving, setSaving] = useState(false);
+  const [availabilityOf, setAvailabilityOf] = useState(null); // userId
 
   const load = useCallback(() => {
     setState({ loading: true, items: [], error: null });
@@ -607,6 +822,13 @@ const ConsultantsTab = () => {
               <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
                 <button
                   type="button"
+                  onClick={() => setAvailabilityOf(c.userId)}
+                  style={{ padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}
+                >
+                  Horarios
+                </button>
+                <button
+                  type="button"
                   onClick={() => setEditing({ ...c })}
                   style={{ padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}
                 >
@@ -624,6 +846,13 @@ const ConsultantsTab = () => {
           ))}
         </div>
       )}
+
+      {availabilityOf ? (
+        <AvailabilityEditor
+          userId={availabilityOf}
+          onClose={() => setAvailabilityOf(null)}
+        />
+      ) : null}
 
       {editing ? (
         <div
