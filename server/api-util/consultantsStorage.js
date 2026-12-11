@@ -102,6 +102,16 @@ const normalizeCalendly = raw => {
   return v.slice(0, 500);
 };
 
+// XOLOLO 2026-12-11 — PR 8: video promocional del consultor (YouTube /
+// Loom / Vimeo). Se pre-llena en los outreach emails outbound. Validamos
+// solo que sea http/https; el consultor pega su link.
+const normalizeVideoUrl = raw => {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return null;
+  if (!/^https?:\/\//i.test(v)) return null;
+  return v.slice(0, 500);
+};
+
 const upsertConsultant = async (next, { operatorEmail } = {}) => {
   const now = new Date().toISOString();
   const existing = next.userId ? await getObjectJson(keyByUser(next.userId)) : null;
@@ -109,10 +119,15 @@ const upsertConsultant = async (next, { operatorEmail } = {}) => {
     next.calendlyUrl === undefined
       ? existing?.calendlyUrl || null
       : normalizeCalendly(next.calendlyUrl);
+  const promoVideoUrl =
+    next.promoVideoUrl === undefined
+      ? existing?.promoVideoUrl || null
+      : normalizeVideoUrl(next.promoVideoUrl);
   const merged = {
     ...(existing || {}),
     ...next,
     calendlyUrl,
+    promoVideoUrl,
     specialties: {
       states: Array.isArray(next.specialties?.states) ? next.specialties.states : [],
       communities: Array.isArray(next.specialties?.communities)
@@ -140,6 +155,16 @@ const upsertConsultant = async (next, { operatorEmail } = {}) => {
 };
 
 const getConsultant = async userId => getObjectJson(keyByUser(userId));
+
+// XOLOLO 2026-12-11 — PR 8: resolver consultor por email del operator
+// logueado. Usamos esto para determinar si el OPS user actual tiene
+// perfil de consultor en Xololo CRM. Case-insensitive.
+const findConsultantByEmail = async email => {
+  if (!email) return null;
+  const normalized = String(email).trim().toLowerCase();
+  const list = await listConsultants({ onlyActive: false });
+  return list.find(c => String(c.email || '').trim().toLowerCase() === normalized) || null;
+};
 
 const listConsultants = async ({ onlyActive = false } = {}) => {
   const client = getR2();
@@ -172,6 +197,7 @@ const removeConsultant = async userId => {
 module.exports = {
   upsertConsultant,
   getConsultant,
+  findConsultantByEmail,
   listConsultants,
   removeConsultant,
 };

@@ -1,0 +1,395 @@
+// XOLOLO 2026-12-11 — Xololo CRM PR 8 — dashboard del consultor en OPS.
+//
+// Rutas (todas gateadas con adminAuth.requireOperator()). Internamente
+// resolvemos el consultor cuyo email coincide con req.operator.email;
+// si el operator no es consultor registrado → 403 consultant_not_found.
+//
+//   GET  /api/ops/consultor/me                         perfil + stats
+//   PUT  /api/ops/consultor/me                         actualiza datos propios
+//                                                      (hoy solo promoVideoUrl,
+//                                                      calendlyUrl)
+//   GET  /api/ops/consultor/tickets                    tickets asignados al
+//                                                      consultor (inbound +
+//                                                      outbound)
+//   POST /api/ops/consultor/prospects                  crea ticket outbound
+//   GET  /api/ops/consultor/prospects/:id              detalle de un ticket
+//                                                      (gate: debe ser suyo)
+//   POST /api/ops/consultor/prospects/:id/outreach     manda email outreach
+//   GET  /api/ops/consultor/prospects/:id/wa-link      genera link wa.me
+//                                                      pre-llenado
+//   POST /api/ops/consultor/prospects/:id/note         agrega nota al history
+//                                                      + opcional nextMeeting
+
+const crypto = require('crypto');
+
+const {
+  createTicket,
+  getTicketById,
+  updateTicket,
+  listTicketsByConsultantUserId,
+} = require('../api-util/contactStorage');
+const {
+  findConsultantByEmail,
+  upsertConsultant,
+} = require('../api-util/consultantsStorage');
+const { buildAssignedTo } = require('../api-util/contactAssignment');
+const { sendProspectOutreach } = require('../api-util/opsConsultorEmail');
+
+// ---------------------------------------------------------------------
+// Helpers
+// ---------------------------------------------------------------------
+
+const MARKETPLACE_ROOT_URL = (
+  process.env.REACT_APP_MARKETPLACE_ROOT_URL || 'https://xololo.mx'
+).replace(/\/$/, '');
+
+const trim = (s, max) => String(s == null ? '' : s).trim().slice(0, max);
+const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
+
+// Resuelve el consultor actual a partir del operator logueado. Si no
+// está registrado como consultor, responde 403.
+const resolveMyConsultant = async req => {
+  const email = req.operator?.email;
+  if (!email) throw { http: 401, error: 'not_authenticated' };
+  const consultant = await findConsultantByEmail(email);
+  if (!consultant) throw { http: 403, error: 'consultant_not_found' };
+  return consultant;
+};
+
+// Valida que un ticket pertenece al consultor actual.
+const ensureOwned = (ticket, consultant) => {
+  if (!ticket || !consultant) throw { http: 404, error: 'not_found' };
+  if (ticket.assignedTo?.userId !== consultant.userId) {
+    throw { http: 403, error: 'not_your_prospect' };
+  }
+};
+
+const normalizeWhatsapp = raw => {
+  const digits = String(raw || '').replace(/[^\d]/g, '').slice(0, 15);
+  if (digits.length < 10) return null;
+  return digits;
+};
+
+const normalizeHttpUrl = raw => {
+  const v = String(raw || '').trim();
+  if (!v) return null;
+  if (!/^https?:\/\//i.test(v)) return null;
+  return v.slice(0, 500);
+};
+
+const genId = () => crypto.randomUUID();
+const genToken = () => crypto.randomBytes(16).toString('base64url');
+
+// ---------------------------------------------------------------------
+// GET /api/ops/consultor/me
+// ---------------------------------------------------------------------
+
+const getMe = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const tickets = await listTicketsByConsultantUserId(consultant.userId);
+    const open = tickets.filter(t => t.status === 'open' || t.status === 'in_progress');
+    const converted = tickets.filter(t => t.convertedToSellerId);
+    const scheduled = tickets.filter(t => t.booking?.status === 'confirmed');
+    return res.json({
+      ok: true,
+      consultant,
+      stats: {
+        total: tickets.length,
+        open: open.length,
+        scheduled: scheduled.length,
+        converted: converted.length,
+      },
+    });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.getMe]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// PUT /api/ops/consultor/me
+// ---------------------------------------------------------------------
+
+const updateMe = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const patch = {};
+    if (req.body?.promoVideoUrl !== undefined) patch.promoVideoUrl = req.body.promoVideoUrl;
+    if (req.body?.calendlyUrl !== undefined) patch.calendlyUrl = req.body.calendlyUrl;
+    if (!Object.keys(patch).length) return res.json({ ok: true, consultant });
+    const saved = await upsertConsultant(
+      { userId: consultant.userId, email: consultant.email, ...patch },
+      { operatorEmail: req.operator?.email || null }
+    );
+    return res.json({ ok: true, consultant: saved });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.updateMe]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// GET /api/ops/consultor/tickets
+// ---------------------------------------------------------------------
+
+const listMyTickets = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const tickets = await listTicketsByConsultantUserId(consultant.userId);
+    tickets.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return res.json({ ok: true, items: tickets });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.listMyTickets]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// GET /api/ops/consultor/prospects/:id
+// ---------------------------------------------------------------------
+
+const getProspect = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const ticket = await getTicketById(req.params.id);
+    ensureOwned(ticket, consultant);
+    return res.json({ ok: true, ticket });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.getProspect]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// POST /api/ops/consultor/prospects
+// ---------------------------------------------------------------------
+
+const createProspect = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const b = req.body || {};
+    const name = trim(b.name, 120);
+    const email = trim(b.email, 160).toLowerCase();
+    const phone = trim(b.phone, 40);
+    const whatsapp = normalizeWhatsapp(b.whatsapp);
+    const businessName = trim(b.businessName, 160);
+    const topic = trim(b.topic, 40) || 'publicar_producto';
+    const message = trim(b.message, 4000) || 'Prospecto registrado por el consultor desde /ops/consultor.';
+
+    if (!name) return res.status(400).json({ error: 'name_required' });
+    if (!email && !whatsapp && !phone) {
+      return res.status(400).json({ error: 'at_least_one_contact_required' });
+    }
+    if (email && !isEmail(email)) return res.status(400).json({ error: 'email_invalid' });
+
+    const now = new Date().toISOString();
+    const assignedTo = buildAssignedTo({ consultant, reason: 'self_registered' });
+
+    const ticket = {
+      id: genId(),
+      token: genToken(),
+      source: 'consultant_outbound',
+      status: 'in_progress',
+      createdBy: {
+        userId: consultant.userId,
+        email: consultant.email,
+        displayName: consultant.displayName || null,
+      },
+      requester: {
+        name,
+        email: email || null,
+        phone: phone || null,
+        whatsapp: whatsapp || null,
+        businessName: businessName || null,
+        userId: null,
+      },
+      context: {
+        state: null,
+        topic,
+        communityHint: null,
+        wantsConsultant: true, // outbound: implícito
+      },
+      message,
+      assignedTo,
+      academyVideoSent: null,
+      nextMeeting: null,
+      convertedToSellerId: null,
+      history: [
+        {
+          at: now,
+          by: 'consultant',
+          type: 'created_outbound',
+          note: `by=${consultant.email}`,
+        },
+      ],
+      createdAt: now,
+      updatedAt: now,
+    };
+
+    await createTicket(ticket);
+    return res.status(201).json({ ok: true, ticket });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.createProspect]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// POST /api/ops/consultor/prospects/:id/outreach
+// ---------------------------------------------------------------------
+
+const sendOutreach = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const ticket = await getTicketById(req.params.id);
+    ensureOwned(ticket, consultant);
+    if (!ticket.requester?.email) {
+      return res.status(400).json({ error: 'no_email' });
+    }
+
+    const personalMessage = trim(req.body?.personalMessage, 2000) || null;
+    const videoUrl = normalizeHttpUrl(req.body?.videoUrl) || consultant.promoVideoUrl || null;
+    const includeAcademy = req.body?.includeAcademy !== false;
+    const includeScheduler = req.body?.includeScheduler !== false;
+
+    const schedulerUrl = includeScheduler
+      ? `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(ticket.token)}`
+      : null;
+
+    const result = await sendProspectOutreach({
+      ticket,
+      consultant,
+      personalMessage,
+      videoUrl,
+      includeAcademy,
+      schedulerUrl,
+    });
+
+    const now = new Date().toISOString();
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+    ticket.history.push({
+      at: now,
+      by: 'consultant',
+      type: 'outreach_email_sent',
+      note: `academy=${includeAcademy ? '1' : '0'} scheduler=${includeScheduler ? '1' : '0'} video=${
+        videoUrl ? '1' : '0'
+      }`,
+    });
+    try {
+      await updateTicket(ticket);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[ops-consultor.sendOutreach updateTicket]', e?.message);
+    }
+
+    return res.json({ ok: true, email: result });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.sendOutreach]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// GET /api/ops/consultor/prospects/:id/wa-link
+// ---------------------------------------------------------------------
+
+const getWaLink = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const ticket = await getTicketById(req.params.id);
+    ensureOwned(ticket, consultant);
+    const wa = ticket.requester?.whatsapp || normalizeWhatsapp(ticket.requester?.phone);
+    if (!wa) return res.status(400).json({ error: 'no_whatsapp' });
+
+    const first = (ticket.requester?.name || '').split(/\s+/)[0] || '';
+    const schedulerUrl = `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(
+      ticket.token
+    )}`;
+    const presetMessage = trim(req.query?.message, 800) || (
+      `Hola ${first ? first + ', ' : ''}te escribe ${consultant.displayName ||
+        'Xololo'}. Te quería compartir Xololo: marketplace mexicano para que vendas tus productos. Si gustas platicamos por videollamada, elige horario aquí: ${schedulerUrl}`
+    );
+    const url = `https://wa.me/${wa}?text=${encodeURIComponent(presetMessage)}`;
+    return res.json({ ok: true, url, preview: presetMessage });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.getWaLink]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
+// POST /api/ops/consultor/prospects/:id/note
+// ---------------------------------------------------------------------
+
+const addNote = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const ticket = await getTicketById(req.params.id);
+    ensureOwned(ticket, consultant);
+
+    const note = trim(req.body?.note, 2000);
+    const nextMeetingBody = req.body?.nextMeeting;
+    if (!note && !nextMeetingBody) {
+      return res.status(400).json({ error: 'empty' });
+    }
+
+    const now = new Date().toISOString();
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+
+    if (note) {
+      ticket.history.push({
+        at: now,
+        by: 'consultant',
+        type: 'note',
+        note,
+      });
+    }
+
+    if (nextMeetingBody && typeof nextMeetingBody === 'object') {
+      const mode = nextMeetingBody.mode === 'virtual' ? 'virtual' : 'in_person';
+      const when = trim(nextMeetingBody.when, 80) || null;
+      const location = trim(nextMeetingBody.location, 300) || null;
+      ticket.nextMeeting = { mode, when, location, setAt: now };
+      ticket.history.push({
+        at: now,
+        by: 'consultant',
+        type: 'next_meeting_set',
+        note: `${mode} · ${when || '-'} · ${location || '-'}`,
+      });
+    }
+
+    await updateTicket(ticket);
+    return res.json({ ok: true, ticket });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.addNote]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+module.exports = {
+  getMe,
+  updateMe,
+  listMyTickets,
+  getProspect,
+  createProspect,
+  sendOutreach,
+  getWaLink,
+  addNote,
+};

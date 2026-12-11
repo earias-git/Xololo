@@ -794,6 +794,54 @@ router.put(
   adminContact.availability.put
 );
 
+// XOLOLO 2026-12-11 — PR 8: dashboard del consultor. Gateado por
+// requireOperator; internamente el consultor se resuelve por email.
+const opsConsultor = require('./api/ops-consultor');
+router.get(
+  '/ops/consultor/me',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.getMe
+);
+router.put(
+  '/ops/consultor/me',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.updateMe
+);
+router.get(
+  '/ops/consultor/tickets',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.listMyTickets
+);
+router.get(
+  '/ops/consultor/prospects/:id',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.getProspect
+);
+router.post(
+  '/ops/consultor/prospects',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.createProspect
+);
+router.post(
+  '/ops/consultor/prospects/:id/outreach',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.sendOutreach
+);
+router.get(
+  '/ops/consultor/prospects/:id/wa-link',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.getWaLink
+);
+router.post(
+  '/ops/consultor/prospects/:id/note',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.addNote
+);
+
 // XOLOLO 2026-12-11 — PR 6: scheduler público (sin auth; gated por token
 // del ticket). El prospecto llega aquí desde el link del ack email.
 // PR 7: suma reschedule + cancel sobre el mismo token.

@@ -60,6 +60,17 @@ const emailHash = email => {
 const keyByEmailPrefix = email => `contact/by-email/${emailHash(email)}/`;
 const keyByEmail = (email, id) => `${keyByEmailPrefix(email)}${id}.json`;
 
+// XOLOLO 2026-12-11 — PR 8: índice por consultor asignado. Cuando el
+// consultor entra a /ops/consultor vemos sus tickets (inbound o
+// outbound). El prefijo por userId facilita pagination y evita scanear
+// toda la bucket.
+const keyByConsultantPrefix = userId => `contact/by-consultant/${userId}/`;
+const keyByConsultant = (userId, createdAt, id) => {
+  const secs = Math.floor(new Date(createdAt).getTime() / 1000);
+  const desc = String(99999999999 - secs).padStart(11, '0');
+  return `${keyByConsultantPrefix(userId)}${desc}-${id}.json`;
+};
+
 const putObject = async (key, bodyJson) => {
   const client = getR2();
   if (!client) throw new Error('R2 no configurado');
@@ -110,6 +121,15 @@ const createTicket = async ticket => {
       })
     );
   }
+  // PR 8: índice por consultor asignado. Si ya trae assignedTo (ej.
+  // ticket outbound creado por el consultor), escribimos alias desde
+  // el inicio. Inbound tickets escriben este alias después, cuando el
+  // motor asigna o se asigna manual.
+  if (ticket.assignedTo?.userId) {
+    writes.push(
+      putObject(keyByConsultant(ticket.assignedTo.userId, ticket.createdAt, ticket.id), ticket)
+    );
+  }
   await Promise.all(writes);
   return ticket;
 };
@@ -139,12 +159,21 @@ const listTicketsByRequesterEmail = async email => {
 // Re-persiste un ticket (actualiza by-id y la copia en la cola abierta
 // si aún existe). No borra por sí solo el keyOpen — para eso llamar
 // markTicketClosed, que mueve el ticket fuera de la cola abierta.
+//
+// PR 8: si el ticket trae assignedTo.userId, también actualiza el alias
+// por consultor. Esto garantiza que /ops/consultor/tickets siempre
+// refleje el estado más reciente.
 const updateTicket = async ticket => {
   ticket.updatedAt = new Date().toISOString();
   await putObject(keyById(ticket.id), ticket);
-  // La copia en open/ solo existe mientras el ticket está en 'open'.
   if (ticket.status === 'open' || ticket.status === 'in_progress') {
     await putObject(keyOpen(ticket.createdAt, ticket.id), ticket);
+  }
+  if (ticket.assignedTo?.userId) {
+    await putObject(
+      keyByConsultant(ticket.assignedTo.userId, ticket.createdAt, ticket.id),
+      ticket
+    );
   }
   return ticket;
 };
@@ -206,12 +235,31 @@ const deleteTicket = async ticket => {
   ]);
 };
 
+// XOLOLO 2026-12-11 — PR 8: tickets donde el consultor es assignedTo.
+// Ordenados por createdAt desc (alias key lleva prefijo invertido).
+const listTicketsByConsultantUserId = async (consultantUserId, { limit = 200 } = {}) => {
+  if (!consultantUserId) return [];
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  const resp = await client.send(
+    new ListObjectsV2Command({
+      Bucket: BUCKET(),
+      Prefix: keyByConsultantPrefix(consultantUserId),
+      MaxKeys: Math.min(Math.max(1, limit), 500),
+    })
+  );
+  const keys = (resp.Contents || []).map(c => c.Key);
+  const items = await Promise.all(keys.map(k => getObjectJson(k).catch(() => null)));
+  return items.filter(Boolean);
+};
+
 module.exports = {
   createTicket,
   getTicketById,
   getTicketByToken,
   listOpenTickets,
   listTicketsByRequesterEmail,
+  listTicketsByConsultantUserId,
   deleteTicket,
   updateTicket,
   markTicketClosed,

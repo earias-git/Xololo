@@ -19,6 +19,8 @@ import UsersView from './UsersView';
 import AuditLogView from './AuditLogView';
 // XOLOLO 2026-12-10 — Xololo CRM PR 2: inbox /ops/contact + consultores.
 import ContactView from './ContactView';
+// XOLOLO 2026-12-11 — Xololo CRM PR 8: dashboard /ops/consultor.
+import ConsultorView from './ConsultorView';
 
 import css from './OpsConsolePage.module.css';
 
@@ -375,6 +377,15 @@ const MODULE_CARDS = [
       'Tickets entrantes de /contacto + roster de consultores Xololo. Marca users como consultor y define sus especialidades (estado, comunidad, tema).',
     route: '/ops/contact',
   },
+  // XOLOLO 2026-12-11 — Xololo CRM PR 8: dashboard del consultor logueado.
+  {
+    key: 'consultor',
+    label: 'Mi dashboard de consultor',
+    emoji: '🤝',
+    hint:
+      'Tu dashboard como consultor Xololo: tus prospectos, registrar nuevos, mandar outreach por email y WhatsApp.',
+    route: '/ops/consultor',
+  },
 ];
 
 const AiMetricsPanel = () => {
@@ -638,6 +649,8 @@ const OpsConsolePage = () => {
     content = <CommunitiesView onBack={backToDashboard} />;
   } else if (location.pathname === '/ops/contact') {
     content = <ContactView onBack={backToDashboard} />;
+  } else if (location.pathname === '/ops/consultor') {
+    content = <ConsultorView onBack={backToDashboard} />;
   } else {
     content = (
       <Dashboard operator={session.operator} onLogout={session.logout} onNavigate={navigate} />

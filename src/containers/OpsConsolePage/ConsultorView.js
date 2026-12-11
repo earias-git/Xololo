@@ -1,0 +1,820 @@
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+
+import { apiBaseUrl } from '../../util/api';
+
+import css from './OpsConsolePage.module.css';
+
+// XOLOLO 2026-12-11 — Xololo CRM PR 8 — vista /ops/consultor.
+//
+// Dashboard personal del consultor Xololo. El operator logueado se
+// resuelve en el server por email; si no está registrado como
+// consultor, mostramos un state "no autorizado".
+//
+// 3 tabs:
+//   · Prospectos — todos sus tickets (inbound asignados + outbound
+//     registrados por él).
+//   · Sellers — prospectos que convirtieron en seller Xololo
+//     (placeholder, llenará en PR 9 con el auto-link).
+//   · Mi perfil — datos del consultor + promoVideoUrl + calendlyUrl.
+
+const api = async (path, opts = {}) => {
+  const res = await fetch(`${apiBaseUrl()}${path}`, {
+    method: opts.method || 'GET',
+    credentials: 'include',
+    headers: opts.body ? { 'Content-Type': 'application/json' } : {},
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  const data = await res.json().catch(() => ({}));
+  return { ok: res.ok, status: res.status, data };
+};
+
+const TOPIC_LABELS = {
+  publicar_producto: 'Publicar producto',
+  configurar_tienda: 'Configurar tienda',
+  envios: 'Envíos',
+  pagos: 'Cobros / pagos',
+  comprar_seguro: 'Comprar seguro',
+  comunidad_opf: 'Comunidad OPF',
+  reportar_problema: 'Reportar problema',
+  otro: 'Otro',
+};
+
+const SOURCE_LABELS = {
+  web_form: 'Vino por /contacto',
+  consultant_outbound: 'Registrado por mí',
+};
+
+const folio = id => (id || '').slice(0, 8).toUpperCase();
+const timeAgo = iso => {
+  if (!iso) return '—';
+  const ms = Date.now() - new Date(iso).getTime();
+  const min = Math.floor(ms / 60000);
+  if (min < 60) return `hace ${min}min`;
+  const h = Math.floor(min / 60);
+  if (h < 24) return `hace ${h}h`;
+  const d = Math.floor(h / 24);
+  return `hace ${d}d`;
+};
+const fmtWhen = iso => {
+  if (!iso) return '—';
+  try {
+    return new Date(iso).toLocaleString('es-MX', {
+      weekday: 'long',
+      day: 'numeric',
+      month: 'long',
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+  } catch {
+    return iso;
+  }
+};
+
+// ---------------------------------------------------------------------
+// Prospects tab
+// ---------------------------------------------------------------------
+
+const emptyProspect = () => ({
+  name: '',
+  businessName: '',
+  email: '',
+  phone: '',
+  whatsapp: '',
+  topic: 'publicar_producto',
+  message: '',
+});
+
+const ProspectModal = ({ onClose, onCreated }) => {
+  const [form, setForm] = useState(emptyProspect());
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!form.name.trim()) {
+      alert('Nombre del prospecto es requerido.');
+      return;
+    }
+    if (!form.email && !form.phone && !form.whatsapp) {
+      alert('Captura al menos un contacto: email, teléfono o WhatsApp.');
+      return;
+    }
+    setSaving(true);
+    const r = await api('/api/ops/consultor/prospects', { method: 'POST', body: form });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos registrar al prospecto.');
+      return;
+    }
+    onCreated(r.data.ticket);
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.5)',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        padding: '48px 16px',
+        zIndex: 50,
+        overflowY: 'auto',
+      }}
+    >
+      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 520, width: '100%' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Registrar prospecto</h2>
+        <p style={{ margin: '0 0 16px', fontSize: 12, color: '#6b7280' }}>
+          Al guardar queda asignado a ti. Después puedes mandarle outreach por email o WhatsApp.
+        </p>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <label style={{ fontSize: 12, color: '#6b7280' }}>
+            Nombre *
+            <input
+              type="text"
+              value={form.name}
+              onChange={e => setForm({ ...form, name: e.target.value })}
+              style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            />
+          </label>
+          <label style={{ fontSize: 12, color: '#6b7280' }}>
+            Nombre del negocio
+            <input
+              type="text"
+              value={form.businessName}
+              onChange={e => setForm({ ...form, businessName: e.target.value })}
+              style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            />
+          </label>
+          <label style={{ fontSize: 12, color: '#6b7280' }}>
+            Email
+            <input
+              type="email"
+              value={form.email}
+              onChange={e => setForm({ ...form, email: e.target.value.trim() })}
+              style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            />
+          </label>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+            <label style={{ fontSize: 12, color: '#6b7280' }}>
+              Teléfono
+              <input
+                type="tel"
+                value={form.phone}
+                onChange={e => setForm({ ...form, phone: e.target.value })}
+                style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+              />
+            </label>
+            <label style={{ fontSize: 12, color: '#6b7280' }}>
+              WhatsApp (con lada)
+              <input
+                type="tel"
+                value={form.whatsapp}
+                placeholder="52155..."
+                onChange={e => setForm({ ...form, whatsapp: e.target.value })}
+                style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+              />
+            </label>
+          </div>
+          <label style={{ fontSize: 12, color: '#6b7280' }}>
+            Tema
+            <select
+              value={form.topic}
+              onChange={e => setForm({ ...form, topic: e.target.value })}
+              style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            >
+              {Object.entries(TOPIC_LABELS).map(([v, l]) => (
+                <option key={v} value={v}>{l}</option>
+              ))}
+            </select>
+          </label>
+          <label style={{ fontSize: 12, color: '#6b7280' }}>
+            Nota interna (opcional)
+            <textarea
+              value={form.message}
+              onChange={e => setForm({ ...form, message: e.target.value })}
+              rows={3}
+              style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+            />
+          </label>
+        </div>
+        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 14px' }}>Cancelar</button>
+          <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+            {saving ? 'Guardando…' : 'Registrar prospecto'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const OutreachModal = ({ ticket, consultant, onClose, onSent }) => {
+  const [personalMessage, setPersonalMessage] = useState('');
+  const [videoUrl, setVideoUrl] = useState(consultant?.promoVideoUrl || '');
+  const [includeAcademy, setIncludeAcademy] = useState(true);
+  const [includeScheduler, setIncludeScheduler] = useState(true);
+  const [sending, setSending] = useState(false);
+
+  const send = async () => {
+    setSending(true);
+    const r = await api(`/api/ops/consultor/prospects/${ticket.id}/outreach`, {
+      method: 'POST',
+      body: { personalMessage, videoUrl, includeAcademy, includeScheduler },
+    });
+    setSending(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos mandar el email.');
+      return;
+    }
+    onSent();
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.5)',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        padding: '48px 16px',
+        zIndex: 55,
+        overflowY: 'auto',
+      }}
+    >
+      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 520, width: '100%' }}>
+        <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Enviar outreach por email</h2>
+        <p style={{ margin: '0 0 12px', fontSize: 12, color: '#6b7280' }}>
+          A <strong>{ticket.requester?.email}</strong>. El email sale con reply-to tuyo, así las respuestas te llegan directo.
+        </p>
+        <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
+          Mensaje personalizado (opcional)
+          <textarea
+            value={personalMessage}
+            onChange={e => setPersonalMessage(e.target.value)}
+            rows={4}
+            placeholder="Si lo dejas vacío, mandamos un texto genérico presentando Xololo."
+            style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+          />
+        </label>
+        <label style={{ fontSize: 12, color: '#6b7280', display: 'block', marginTop: 10 }}>
+          Video promocional (opcional)
+          <input
+            type="url"
+            value={videoUrl}
+            onChange={e => setVideoUrl(e.target.value.trim())}
+            placeholder="https://youtube.com/..."
+            style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+          />
+          <span style={{ fontSize: 11, color: '#6b7280', display: 'block', marginTop: 2 }}>
+            Default: el video que tienes en tu perfil. Déjalo vacío para no incluir video en este envío.
+          </span>
+        </label>
+        <div style={{ marginTop: 12, display: 'flex', flexDirection: 'column', gap: 4 }}>
+          <label style={{ fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={includeAcademy}
+              onChange={e => setIncludeAcademy(e.target.checked)}
+            />{' '}
+            Incluir CTA a Xololo Academy
+          </label>
+          <label style={{ fontSize: 13 }}>
+            <input
+              type="checkbox"
+              checked={includeScheduler}
+              onChange={e => setIncludeScheduler(e.target.checked)}
+            />{' '}
+            Incluir CTA para agendar videollamada contigo
+          </label>
+        </div>
+        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 14px' }}>Cancelar</button>
+          <button type="button" className={css.primaryBtn} onClick={send} disabled={sending}>
+            {sending ? 'Enviando…' : 'Mandar email'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const NoteModal = ({ ticket, onClose, onSaved }) => {
+  const [note, setNote] = useState('');
+  const [nextMode, setNextMode] = useState('none');
+  const [nextWhen, setNextWhen] = useState('');
+  const [nextLocation, setNextLocation] = useState('');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    if (!note.trim() && nextMode === 'none') {
+      alert('Agrega una nota o una reunión siguiente.');
+      return;
+    }
+    setSaving(true);
+    const body = { note };
+    if (nextMode !== 'none') {
+      body.nextMeeting = { mode: nextMode, when: nextWhen, location: nextLocation };
+    }
+    const r = await api(`/api/ops/consultor/prospects/${ticket.id}/note`, {
+      method: 'POST',
+      body,
+    });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos guardar la nota.');
+      return;
+    }
+    onSaved(r.data.ticket);
+  };
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.5)',
+        display: 'flex',
+        justifyContent: 'center',
+        alignItems: 'flex-start',
+        padding: '48px 16px',
+        zIndex: 55,
+        overflowY: 'auto',
+      }}
+    >
+      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 520, width: '100%' }}>
+        <h2 style={{ margin: '0 0 12px', fontSize: 18 }}>Agregar nota / siguiente reunión</h2>
+        <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
+          Nota (visible solo en el historial del ticket)
+          <textarea
+            value={note}
+            onChange={e => setNote(e.target.value)}
+            rows={3}
+            style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+          />
+        </label>
+        <label style={{ fontSize: 12, color: '#6b7280', display: 'block', marginTop: 12 }}>
+          Siguiente reunión
+          <select
+            value={nextMode}
+            onChange={e => setNextMode(e.target.value)}
+            style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+          >
+            <option value="none">Ninguna / no registrar</option>
+            <option value="in_person">Presencial</option>
+            <option value="virtual">Virtual (ya agendó o va a agendar)</option>
+          </select>
+        </label>
+        {nextMode !== 'none' ? (
+          <>
+            <label style={{ fontSize: 12, color: '#6b7280', display: 'block', marginTop: 10 }}>
+              Fecha / hora (formato libre)
+              <input
+                type="text"
+                value={nextWhen}
+                onChange={e => setNextWhen(e.target.value)}
+                placeholder="Ej: Vie 19 dic 10:00am"
+                style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+              />
+            </label>
+            {nextMode === 'in_person' ? (
+              <label style={{ fontSize: 12, color: '#6b7280', display: 'block', marginTop: 10 }}>
+                Lugar
+                <input
+                  type="text"
+                  value={nextLocation}
+                  onChange={e => setNextLocation(e.target.value)}
+                  placeholder="Dirección o referencia"
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+              </label>
+            ) : null}
+          </>
+        ) : null}
+        <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
+          <button type="button" onClick={onClose} style={{ padding: '8px 14px' }}>Cancelar</button>
+          <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+            {saving ? 'Guardando…' : 'Guardar'}
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+};
+
+const ProspectsTab = ({ consultant, tickets, reload }) => {
+  const [selectedId, setSelectedId] = useState(null);
+  const [modal, setModal] = useState(null); // null | 'new' | 'outreach' | 'note'
+  const selected = useMemo(
+    () => tickets.find(t => t.id === selectedId) || null,
+    [tickets, selectedId]
+  );
+
+  const openWhatsApp = async t => {
+    const r = await api(`/api/ops/consultor/prospects/${t.id}/wa-link`);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos armar el link de WhatsApp.');
+      return;
+    }
+    window.open(r.data.url, '_blank', 'noopener,noreferrer');
+  };
+
+  return (
+    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)', gap: 20 }}>
+      <div>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+          <div style={{ fontSize: 12, color: '#6b7280' }}>
+            {tickets.length} prospecto{tickets.length === 1 ? '' : 's'}
+          </div>
+          <button type="button" className={css.primaryBtn} onClick={() => setModal('new')}>
+            + Registrar prospecto
+          </button>
+        </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+          {tickets.map(t => (
+            <button
+              key={t.id}
+              type="button"
+              onClick={() => setSelectedId(t.id)}
+              style={{
+                textAlign: 'left',
+                padding: '12px 14px',
+                background: selectedId === t.id ? '#eef2ff' : '#fff',
+                border: `1px solid ${selectedId === t.id ? '#6366f1' : '#e5e7eb'}`,
+                borderRadius: 8,
+                cursor: 'pointer',
+              }}
+            >
+              <div style={{ display: 'flex', justifyContent: 'space-between' }}>
+                <strong style={{ fontSize: 14 }}>{t.requester?.name || '—'}</strong>
+                <span style={{ fontSize: 11, color: '#6b7280' }}>{timeAgo(t.createdAt)}</span>
+              </div>
+              {t.requester?.businessName ? (
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 2 }}>{t.requester.businessName}</div>
+              ) : null}
+              <div style={{ fontSize: 11, color: '#6b7280', marginTop: 4, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
+                <span style={{ padding: '1px 6px', background: t.source === 'consultant_outbound' ? '#eef2ff' : '#f0fdf4', borderRadius: 999 }}>
+                  {SOURCE_LABELS[t.source] || t.source}
+                </span>
+                <span>{TOPIC_LABELS[t.context?.topic] || t.context?.topic || '-'}</span>
+                {t.booking?.status === 'confirmed' ? (
+                  <span style={{ color: '#047857' }}>· agendó</span>
+                ) : null}
+              </div>
+            </button>
+          ))}
+        </div>
+      </div>
+
+      <div>
+        {!selected ? (
+          <p style={{ color: '#9ca3af' }}>Elige un prospecto para ver detalle y acciones.</p>
+        ) : (
+          <div style={{ padding: 16, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 10 }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
+              <strong>Folio {folio(selected.id)}</strong>
+              <span style={{ fontSize: 12, color: '#6b7280' }}>{timeAgo(selected.createdAt)}</span>
+            </div>
+            <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13, margin: 0 }}>
+              <dt style={{ color: '#6b7280' }}>Nombre</dt>
+              <dd style={{ margin: 0 }}>{selected.requester?.name || '—'}</dd>
+              {selected.requester?.businessName ? (
+                <>
+                  <dt style={{ color: '#6b7280' }}>Negocio</dt>
+                  <dd style={{ margin: 0 }}>{selected.requester.businessName}</dd>
+                </>
+              ) : null}
+              {selected.requester?.email ? (
+                <>
+                  <dt style={{ color: '#6b7280' }}>Email</dt>
+                  <dd style={{ margin: 0 }}>
+                    <a href={`mailto:${selected.requester.email}`}>{selected.requester.email}</a>
+                  </dd>
+                </>
+              ) : null}
+              {selected.requester?.phone ? (
+                <>
+                  <dt style={{ color: '#6b7280' }}>Teléfono</dt>
+                  <dd style={{ margin: 0 }}>{selected.requester.phone}</dd>
+                </>
+              ) : null}
+              {selected.requester?.whatsapp ? (
+                <>
+                  <dt style={{ color: '#6b7280' }}>WhatsApp</dt>
+                  <dd style={{ margin: 0 }}>{selected.requester.whatsapp}</dd>
+                </>
+              ) : null}
+              <dt style={{ color: '#6b7280' }}>Tema</dt>
+              <dd style={{ margin: 0 }}>{TOPIC_LABELS[selected.context?.topic] || selected.context?.topic || '-'}</dd>
+              <dt style={{ color: '#6b7280' }}>Origen</dt>
+              <dd style={{ margin: 0 }}>{SOURCE_LABELS[selected.source] || selected.source}</dd>
+            </dl>
+
+            {selected.booking?.status === 'confirmed' ? (
+              <div style={{ marginTop: 12, padding: 10, background: '#ecfdf5', border: '1px solid #a7f3d0', borderRadius: 6, fontSize: 13 }}>
+                <div style={{ fontSize: 11, color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  Videollamada agendada
+                </div>
+                <div style={{ fontWeight: 600 }}>{fmtWhen(selected.booking.scheduledAtUtc)}</div>
+                {selected.booking.meetingUrl ? (
+                  <a href={selected.booking.meetingUrl} target="_blank" rel="noopener noreferrer" style={{ fontSize: 12, color: '#047857' }}>
+                    {selected.booking.meetingUrl}
+                  </a>
+                ) : null}
+              </div>
+            ) : null}
+
+            {selected.nextMeeting ? (
+              <div style={{ marginTop: 12, padding: 10, background: '#fef3c7', border: '1px solid #fcd34d', borderRadius: 6, fontSize: 13 }}>
+                <div style={{ fontSize: 11, color: '#92400e', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  Siguiente reunión ({selected.nextMeeting.mode === 'in_person' ? 'presencial' : 'virtual'})
+                </div>
+                <div>{selected.nextMeeting.when || '—'}</div>
+                {selected.nextMeeting.location ? <div>📍 {selected.nextMeeting.location}</div> : null}
+              </div>
+            ) : null}
+
+            <div style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+              {selected.requester?.email ? (
+                <button type="button" onClick={() => setModal('outreach')} style={{ padding: '8px 14px', background: '#4f46e5', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  Mandar email outreach
+                </button>
+              ) : null}
+              {(selected.requester?.whatsapp || selected.requester?.phone) ? (
+                <button type="button" onClick={() => openWhatsApp(selected)} style={{ padding: '8px 14px', background: '#25D366', color: '#fff', border: 'none', borderRadius: 6, cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                  WhatsApp
+                </button>
+              ) : null}
+              <button type="button" onClick={() => setModal('note')} style={{ padding: '8px 14px', background: '#fff', border: '1px solid #e5e7eb', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}>
+                + Nota / siguiente reunión
+              </button>
+            </div>
+
+            {Array.isArray(selected.history) && selected.history.length ? (
+              <>
+                <h3 style={{ marginTop: 20, marginBottom: 8, fontSize: 13, color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.5 }}>Historial</h3>
+                <ul style={{ margin: 0, padding: 0, listStyle: 'none', borderLeft: '2px solid #e5e7eb', paddingLeft: 10 }}>
+                  {[...selected.history].reverse().map((h, i) => (
+                    <li key={i} style={{ marginBottom: 8, fontSize: 12 }}>
+                      <div style={{ color: '#374151' }}>
+                        <code style={{ fontSize: 11, color: '#6366f1' }}>{h.type}</code>
+                        {h.note ? <> — {h.note}</> : null}
+                      </div>
+                      <div style={{ color: '#9ca3af', fontSize: 11 }}>
+                        {h.by} · {new Date(h.at).toLocaleString('es-MX')}
+                      </div>
+                    </li>
+                  ))}
+                </ul>
+              </>
+            ) : null}
+          </div>
+        )}
+      </div>
+
+      {modal === 'new' ? (
+        <ProspectModal
+          onClose={() => setModal(null)}
+          onCreated={t => {
+            setModal(null);
+            setSelectedId(t.id);
+            reload();
+          }}
+        />
+      ) : null}
+      {modal === 'outreach' && selected ? (
+        <OutreachModal
+          ticket={selected}
+          consultant={consultant}
+          onClose={() => setModal(null)}
+          onSent={() => {
+            setModal(null);
+            reload();
+          }}
+        />
+      ) : null}
+      {modal === 'note' && selected ? (
+        <NoteModal
+          ticket={selected}
+          onClose={() => setModal(null)}
+          onSaved={() => {
+            setModal(null);
+            reload();
+          }}
+        />
+      ) : null}
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Perfil tab
+// ---------------------------------------------------------------------
+
+const PerfilTab = ({ consultant, reload }) => {
+  const [promo, setPromo] = useState(consultant?.promoVideoUrl || '');
+  const [calendly, setCalendly] = useState(consultant?.calendlyUrl || '');
+  const [saving, setSaving] = useState(false);
+  const save = async () => {
+    setSaving(true);
+    const r = await api('/api/ops/consultor/me', {
+      method: 'PUT',
+      body: { promoVideoUrl: promo, calendlyUrl: calendly },
+    });
+    setSaving(false);
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos guardar.');
+      return;
+    }
+    reload();
+  };
+  return (
+    <div style={{ maxWidth: 560 }}>
+      <h3 style={{ margin: '0 0 6px', fontSize: 16 }}>Datos</h3>
+      <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13 }}>
+        <dt style={{ color: '#6b7280' }}>Nombre</dt>
+        <dd style={{ margin: 0 }}>{consultant?.displayName || '—'}</dd>
+        <dt style={{ color: '#6b7280' }}>Email</dt>
+        <dd style={{ margin: 0 }}>{consultant?.email || '—'}</dd>
+        <dt style={{ color: '#6b7280' }}>Activo</dt>
+        <dd style={{ margin: 0 }}>{consultant?.isActive ? 'Sí' : 'No'}</dd>
+        <dt style={{ color: '#6b7280' }}>Estados</dt>
+        <dd style={{ margin: 0 }}>{consultant?.specialties?.states?.join(', ') || '—'}</dd>
+        <dt style={{ color: '#6b7280' }}>Comunidades</dt>
+        <dd style={{ margin: 0 }}>{consultant?.specialties?.communities?.join(', ') || '—'}</dd>
+        <dt style={{ color: '#6b7280' }}>Temas</dt>
+        <dd style={{ margin: 0 }}>{consultant?.specialties?.topics?.join(', ') || '—'}</dd>
+      </dl>
+      <p style={{ fontSize: 12, color: '#6b7280', marginTop: 10 }}>
+        Para cambiar estos datos pídele a un admin que los edite en <code>/ops/contact → Consultores</code>.
+      </p>
+
+      <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Video promocional</h3>
+      <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
+        URL (YouTube, Loom, Vimeo, etc.)
+        <input
+          type="url"
+          value={promo}
+          onChange={e => setPromo(e.target.value.trim())}
+          placeholder="https://youtube.com/..."
+          style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+        />
+      </label>
+      <span style={{ fontSize: 11, color: '#6b7280' }}>
+        Se usa como default al mandar outreach. Puedes sobreescribirlo por envío.
+      </span>
+
+      <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Calendly (opcional, fallback)</h3>
+      <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
+        URL
+        <input
+          type="url"
+          value={calendly}
+          onChange={e => setCalendly(e.target.value.trim())}
+          placeholder="https://calendly.com/..."
+          style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+        />
+      </label>
+      <span style={{ fontSize: 11, color: '#6b7280' }}>
+        El scheduler Xololo es el canal principal. Calendly queda solo como snapshot en el ticket.
+      </span>
+
+      <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
+        <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
+          {saving ? 'Guardando…' : 'Guardar'}
+        </button>
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------
+// Root
+// ---------------------------------------------------------------------
+
+const ConsultorView = ({ onBack }) => {
+  const [state, setState] = useState({ loading: true, consultant: null, stats: null, error: null });
+  const [tickets, setTickets] = useState([]);
+  const [tab, setTab] = useState('prospects');
+
+  const load = useCallback(() => {
+    setState(s => ({ ...s, loading: true }));
+    Promise.all([
+      api('/api/ops/consultor/me'),
+      api('/api/ops/consultor/tickets'),
+    ]).then(([meRes, ticketsRes]) => {
+      if (!meRes.ok) {
+        setState({
+          loading: false,
+          consultant: null,
+          stats: null,
+          error: meRes.data?.error || 'load_failed',
+        });
+        return;
+      }
+      setState({
+        loading: false,
+        consultant: meRes.data.consultant,
+        stats: meRes.data.stats,
+        error: null,
+      });
+      setTickets(ticketsRes.ok ? ticketsRes.data.items || [] : []);
+    });
+  }, []);
+
+  useEffect(() => {
+    load();
+  }, [load]);
+
+  if (state.loading) return <div className={css.card}><p>Cargando…</p></div>;
+
+  if (state.error === 'consultant_not_found') {
+    return (
+      <div className={css.card}>
+        <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
+        <h1 className={css.title}>Mi dashboard de consultor</h1>
+        <p className={css.subtitle} style={{ color: '#991b1b' }}>
+          No estás registrado como consultor Xololo. Pide a un admin que te agregue en <code>/ops/contact → Consultores</code> usando tu email <strong>{state.error}</strong>.
+        </p>
+      </div>
+    );
+  }
+
+  if (state.error) {
+    return (
+      <div className={css.card}>
+        <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
+        <p style={{ color: '#991b1b' }}>Error: {state.error}</p>
+      </div>
+    );
+  }
+
+  const stats = state.stats || { total: 0, open: 0, scheduled: 0, converted: 0 };
+  const sellerTickets = tickets.filter(t => t.convertedToSellerId);
+
+  return (
+    <div className={css.card}>
+      <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
+      <h1 className={css.title}>Mi dashboard · {state.consultant?.displayName || state.consultant?.email}</h1>
+      <p className={css.subtitle}>
+        {stats.total} prospecto{stats.total === 1 ? '' : 's'} · {stats.open} abierto{stats.open === 1 ? '' : 's'} · {stats.scheduled} con cita agendada · {stats.converted} convertido{stats.converted === 1 ? '' : 's'} a seller
+      </p>
+
+      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e5e7eb', marginBottom: 20 }}>
+        {[
+          { key: 'prospects', label: `Prospectos (${tickets.length})` },
+          { key: 'sellers', label: `Sellers (${sellerTickets.length})` },
+          { key: 'perfil', label: 'Mi perfil' },
+        ].map(t => (
+          <button
+            key={t.key}
+            type="button"
+            onClick={() => setTab(t.key)}
+            style={{
+              padding: '8px 16px',
+              background: 'transparent',
+              border: 'none',
+              borderBottom: tab === t.key ? '2px solid #4f46e5' : '2px solid transparent',
+              color: tab === t.key ? '#4f46e5' : '#6b7280',
+              fontWeight: tab === t.key ? 600 : 400,
+              cursor: 'pointer',
+            }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      {tab === 'prospects' ? (
+        <ProspectsTab
+          consultant={state.consultant}
+          tickets={tickets}
+          reload={load}
+        />
+      ) : tab === 'sellers' ? (
+        <div>
+          {!sellerTickets.length ? (
+            <p style={{ color: '#9ca3af' }}>
+              Aún no tienes prospectos convertidos en sellers Xololo. Cuando un prospecto se registra como vendedor con el mismo email con que lo captaste, aparecerá aquí.
+              <br />
+              <span style={{ fontSize: 12 }}>(El auto-link llega en el siguiente PR; por ahora un admin lo marca manual.)</span>
+            </p>
+          ) : (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {sellerTickets.map(t => (
+                <div key={t.id} style={{ padding: 10, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8 }}>
+                  <strong>{t.requester?.name || '-'}</strong>
+                  <div style={{ fontSize: 12, color: '#6b7280' }}>
+                    Convertido a seller userId <code>{t.convertedToSellerId}</code>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      ) : (
+        <PerfilTab consultant={state.consultant} reload={load} />
+      )}
+    </div>
+  );
+};
+
+export default ConsultorView;

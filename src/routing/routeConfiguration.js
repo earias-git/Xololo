@@ -543,6 +543,14 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       component: OpsConsolePage,
     },
     {
+      // XOLOLO 2026-12-11 — Xololo CRM PR 8: dashboard del consultor.
+      // Gateado por requireOperator; dentro se verifica que el operator
+      // logueado tenga perfil de consultor activo.
+      path: '/ops/consultor',
+      name: 'OpsConsultorPage',
+      component: OpsConsolePage,
+    },
+    {
       // XOLOLO: puente para que un buyer logueado se convierta en
       // vendedor casual con 1 click + aceptación de T&C. Después de
       // activar, redirige a /l/new.
