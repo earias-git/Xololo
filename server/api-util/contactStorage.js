@@ -71,6 +71,16 @@ const keyByConsultant = (userId, createdAt, id) => {
   return `${keyByConsultantPrefix(userId)}${desc}-${id}.json`;
 };
 
+// XOLOLO 2026-12-11 — PR 14: índice por user Sharetribe (requester o
+// convertedToSellerId). Permite listar los tickets del seller logueado
+// en /soporte, y futuras consultas tipo "historial del seller X".
+const keyBySharetribeUserPrefix = userId => `contact/by-sharetribe-user/${userId}/`;
+const keyBySharetribeUser = (userId, createdAt, id) => {
+  const secs = Math.floor(new Date(createdAt).getTime() / 1000);
+  const desc = String(99999999999 - secs).padStart(11, '0');
+  return `${keyBySharetribeUserPrefix(userId)}${desc}-${id}.json`;
+};
+
 const putObject = async (key, bodyJson) => {
   const client = getR2();
   if (!client) throw new Error('R2 no configurado');
@@ -130,6 +140,16 @@ const createTicket = async ticket => {
       putObject(keyByConsultant(ticket.assignedTo.userId, ticket.createdAt, ticket.id), ticket)
     );
   }
+  // PR 14: índice por user Sharetribe. Si el ticket fue creado por un
+  // user autenticado (ej. /soporte), guardamos alias para que él vea
+  // sus propios tickets. También se escribe cuando convertedToSellerId
+  // se setea más tarde (PR 9), vía updateTicket.
+  const strUserId = ticket.requester?.userId || ticket.convertedToSellerId;
+  if (strUserId) {
+    writes.push(
+      putObject(keyBySharetribeUser(strUserId, ticket.createdAt, ticket.id), ticket)
+    );
+  }
   await Promise.all(writes);
   return ticket;
 };
@@ -172,6 +192,16 @@ const updateTicket = async ticket => {
   if (ticket.assignedTo?.userId) {
     await putObject(
       keyByConsultant(ticket.assignedTo.userId, ticket.createdAt, ticket.id),
+      ticket
+    );
+  }
+  // PR 14: mantén alias por user Sharetribe (requester.userId o
+  // convertedToSellerId). Permite que PR 9 propague el alias cuando
+  // se setea convertedToSellerId por auto-link.
+  const strUserId = ticket.requester?.userId || ticket.convertedToSellerId;
+  if (strUserId) {
+    await putObject(
+      keyBySharetribeUser(strUserId, ticket.createdAt, ticket.id),
       ticket
     );
   }
@@ -293,6 +323,25 @@ const linkProspectToSeller = async (ticketId, sellerUserId, { by = 'ops', note =
   return ticket;
 };
 
+// XOLOLO 2026-12-11 — PR 14: tickets del user Sharetribe (requester o
+// convertedToSellerId). Ordenados desc. Usado por /api/support/my-tickets
+// y por el motor de asignación para stickiness.
+const listTicketsByUserId = async (userId, { limit = 200 } = {}) => {
+  if (!userId) return [];
+  const client = getR2();
+  if (!client) throw new Error('R2 no configurado');
+  const resp = await client.send(
+    new ListObjectsV2Command({
+      Bucket: BUCKET(),
+      Prefix: keyBySharetribeUserPrefix(userId),
+      MaxKeys: Math.min(Math.max(1, limit), 500),
+    })
+  );
+  const keys = (resp.Contents || []).map(c => c.Key);
+  const items = await Promise.all(keys.map(k => getObjectJson(k).catch(() => null)));
+  return items.filter(Boolean);
+};
+
 // XOLOLO 2026-12-11 — PR 8: tickets donde el consultor es assignedTo.
 // Ordenados por createdAt desc (alias key lleva prefijo invertido).
 const listTicketsByConsultantUserId = async (consultantUserId, { limit = 200 } = {}) => {
@@ -318,6 +367,7 @@ module.exports = {
   listOpenTickets,
   listTicketsByRequesterEmail,
   listTicketsByConsultantUserId,
+  listTicketsByUserId,
   linkProspectsByEmail,
   linkProspectToSeller,
   deleteTicket,

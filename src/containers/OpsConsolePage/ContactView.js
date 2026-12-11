@@ -70,6 +70,7 @@ const folio = id => (id || '').slice(0, 8).toUpperCase();
 // ---------------------------------------------------------------------
 
 const ASSIGN_REASON_LABEL = {
+  stickiness_user: 'Mismo seller (pide soporte)',
   history: 'Historial (mismo cliente que antes)',
   community: 'Comunidad',
   state: 'Estado',

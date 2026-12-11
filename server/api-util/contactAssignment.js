@@ -1,6 +1,11 @@
 // XOLOLO 2026-12-10 — Xololo CRM PR 3 motor de asignación.
 //
 // Regla, en orden de prioridad:
+//   0. STICKINESS POR SELLER ← PR 14
+//      Si el requester trae userId Sharetribe (ej. /soporte autenticado),
+//      buscamos tickets previos del mismo userId; si ya tuvo consultor
+//      activo, se le asigna al mismo. Garantiza que el consultor que
+//      capturó al seller también lo atiende cuando pide soporte.
 //   1. HISTORIAL
 //      Si el requester (por email) ya tuvo un consultor activo en un
 //      ticket anterior, se asigna al mismo. Mantiene la relación
@@ -33,7 +38,10 @@
 //     por orden de email (determinístico; PR 4 puede sumar round-robin).
 
 const { listConsultants } = require('./consultantsStorage');
-const { listTicketsByRequesterEmail } = require('./contactStorage');
+const {
+  listTicketsByRequesterEmail,
+  listTicketsByUserId,
+} = require('./contactStorage');
 
 const byEmail = (a, b) =>
   String(a.email || '').localeCompare(String(b.email || ''), 'es', { sensitivity: 'base' });
@@ -50,6 +58,26 @@ const chooseByHistory = async (ticket, pool) => {
   for (const prior of priors) {
     const uid = prior.assignedTo?.userId;
     if (uid && activeById.has(uid)) return activeById.get(uid);
+  }
+  return null;
+};
+
+// XOLOLO 2026-12-11 — PR 14: stickiness por userId Sharetribe. Útil para
+// tickets de /soporte donde el requester es un user autenticado: lo
+// rutea al mismo consultor que lo capturó originalmente.
+const chooseByUserId = async (ticket, pool) => {
+  const uid = ticket?.requester?.userId;
+  if (!uid) return null;
+  const priors = await listTicketsByUserId(uid);
+  const withConsultant = priors.filter(p => p.id !== ticket.id && p.assignedTo?.userId);
+  if (!withConsultant.length) return null;
+  // Ordena desc por createdAt y toma el consultor del ticket más
+  // reciente que siga activo.
+  withConsultant.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+  const activeById = new Map(pool.map(c => [c.userId, c]));
+  for (const prior of withConsultant) {
+    const cid = prior.assignedTo?.userId;
+    if (cid && activeById.has(cid)) return activeById.get(cid);
   }
   return null;
 };
@@ -101,6 +129,10 @@ const chooseFallback = pool => {
 const chooseConsultantForTicket = async (ticket, { poolOverride } = {}) => {
   const pool = poolOverride || (await listConsultants({ onlyActive: true }));
   if (!pool.length) return { consultant: null, reason: 'no_active_consultants' };
+
+  // PR 14: regla 0 — stickiness por userId Sharetribe.
+  const byUserId = await chooseByUserId(ticket, pool);
+  if (byUserId) return { consultant: byUserId, reason: 'stickiness_user' };
 
   const byHistory = await chooseByHistory(ticket, pool);
   if (byHistory) return { consultant: byHistory, reason: 'history' };

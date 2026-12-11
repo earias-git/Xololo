@@ -878,6 +878,13 @@ router.get(
 const crmClaim = require('./api/crm-claim');
 router.post('/crm/claim-me', bodyParser.json(), crmClaim.claimMe);
 
+// XOLOLO 2026-12-11 — PR 14: soporte entrante del seller. Autenticado
+// via Sharetribe SDK (no requireOperator). El seller abre ticket
+// desde /soporte; ve los suyos en /soporte.
+const support = require('./api/support');
+router.post('/support/submit', bodyParser.json(), support.submit);
+router.get('/support/my-tickets', support.myTickets);
+
 // XOLOLO 2026-12-11 — PR 6: scheduler público (sin auth; gated por token
 // del ticket). El prospecto llega aquí desde el link del ack email.
 // PR 7: suma reschedule + cancel sobre el mismo token.

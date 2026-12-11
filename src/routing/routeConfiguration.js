@@ -46,6 +46,8 @@ const QuotePublicPage = loadable(() => import(/* webpackChunkName: "QuotePublicP
 const ContactPage = loadable(() => import(/* webpackChunkName: "ContactPage" */ '../containers/ContactPage/ContactPage'));
 // XOLOLO 2026-12-11 — Xololo CRM PR 6: scheduler propio.
 const SchedulerPage = loadable(() => import(/* webpackChunkName: "SchedulerPage" */ '../containers/SchedulerPage/SchedulerPage'));
+// XOLOLO 2026-12-11 — Xololo CRM PR 14: soporte del seller.
+const SupportPage = loadable(() => import(/* webpackChunkName: "SupportPage" */ '../containers/SupportPage/SupportPage'));
 const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
@@ -203,6 +205,13 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/contacto/agendar/:token',
       name: 'SchedulerPage',
       component: SchedulerPage,
+    },
+    // XOLOLO 2026-12-11 — Xololo CRM PR 14: soporte del seller (login
+    // required en el UI; el backend gatea con sdk.currentUser.show()).
+    {
+      path: '/soporte',
+      name: 'SupportPage',
+      component: SupportPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint
