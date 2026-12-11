@@ -83,7 +83,10 @@ const sanitizeInput = body => {
   const topic = trim(body?.topic, 40);
   const message = trim(body?.message, 4000);
   const communityHint = trim(body?.communityHint, 40);
-  return { name, email, phone, state, topic, message, communityHint };
+  // PR 5: checkbox pre-venta. true solo si el prospecto lo marcó en el
+  // form; el gate de "¿aplica?" (topic seller-prospect) corre aparte.
+  const wantsConsultant = body?.wantsConsultant === true;
+  return { name, email, phone, state, topic, message, communityHint, wantsConsultant };
 };
 
 const validate = input => {
@@ -121,6 +124,7 @@ const submit = async (req, res) => {
         state: input.state || null,
         topic: input.topic || 'otro',
         communityHint: input.communityHint || null,
+        wantsConsultant: input.wantsConsultant,
       },
       message: input.message,
       assignedTo: null,
@@ -191,6 +195,8 @@ const submit = async (req, res) => {
     }
 
     // Emails en paralelo; si alguno falla no rompemos el flujo.
+    // PR 5: el ack decide internamente si incluye bloque Calendly a
+    // partir de wantsConsultant + topic seller-prospect + calendlyUrl.
     const [ackResult, opsResult, consultantResult] = await Promise.all([
       sendContactAck({ ticket, academyVideo }).catch(e => ({ ok: false, reason: e?.message })),
       sendContactOpsNotice({ ticket }).catch(e => ({ ok: false, reason: e?.message })),

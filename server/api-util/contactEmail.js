@@ -8,6 +8,7 @@
 // cae a log_only para no romper el submit en dev.
 
 const { renderEmailHtml } = require('./notifications/emailTemplates');
+const { isSellerProspectTopic } = require('./contactTopics');
 
 const RESEND_URL = 'https://api.resend.com/emails';
 
@@ -48,6 +49,26 @@ const buildAcademyBlock = ({ academyVideo }) => {
 </div>`;
 };
 
+// XOLOLO 2026-12-11 — PR 5: bloque Calendly. Se renderiza SOLO si todas:
+//  · ticket.context.wantsConsultant === true (el prospecto lo pidió)
+//  · ticket.context.topic ∈ SELLER_PROSPECT_TOPICS
+//  · ticket.assignedTo.calendlyUrl existe (consultor con link)
+// Si falta alguna, no se incluye.
+const buildCalendlyBlock = ({ ticket }) => {
+  if (!ticket?.context?.wantsConsultant) return '';
+  if (!isSellerProspectTopic(ticket?.context?.topic)) return '';
+  const url = ticket?.assignedTo?.calendlyUrl;
+  if (!url) return '';
+  const consultantName = ticket?.assignedTo?.name || 'un consultor Xololo';
+  return `
+<div style="margin-top:18px;padding:16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px">
+  <div style="font-size:12px;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">Videollamada pre-venta</div>
+  <div style="font-size:15px;font-weight:600;color:#111827;margin-bottom:4px">Agenda tu llamada con ${esc(consultantName)}</div>
+  <div style="font-size:13px;color:#374151;margin-bottom:12px">Elige un horario que te acomode. Nos conectamos por video, te mostramos cómo funciona Xololo para vendedores y resolvemos tus dudas antes de que publiques.</div>
+  <a href="${esc(url)}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600">Agendar videollamada</a>
+</div>`;
+};
+
 const buildAckHtml = ({ ticket, academyVideo }) => {
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const first = (ticket.requester?.name || '').split(/\s+/)[0] || '';
@@ -59,6 +80,7 @@ const buildAckHtml = ({ ticket, academyVideo }) => {
 <p>Guarda este folio por si necesitas referenciarlo: <strong>${esc(folio)}</strong></p>
 <p style="margin-top:18px;color:#6b7280;font-size:13px">Tema: ${esc(topicLabel(ticket.context?.topic))}<br/>
 Estado: ${esc(ticket.context?.state || '—')}</p>
+${buildCalendlyBlock({ ticket })}
 ${buildAcademyBlock({ academyVideo })}
 <p style="margin-top:14px">Mientras tanto, puedes explorar la plataforma en <a href="${MARKETPLACE_ROOT_URL}">${MARKETPLACE_ROOT_URL}</a>.</p>
 <p style="margin-top:18px;color:#6b7280;font-size:12px">Si no fuiste tú quien envió este mensaje, ignóralo.</p>
@@ -152,12 +174,22 @@ const sendContactAck = async ({ ticket, academyVideo }) => {
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const subject = `Recibimos tu mensaje — folio ${folio}`;
   const html = buildAckHtml({ ticket, academyVideo });
+  const calendlyUrl =
+    ticket?.context?.wantsConsultant &&
+    isSellerProspectTopic(ticket?.context?.topic) &&
+    ticket?.assignedTo?.calendlyUrl
+      ? ticket.assignedTo.calendlyUrl
+      : null;
+  const calendlyText = calendlyUrl
+    ? `\n\nAgenda tu videollamada pre-venta:\n${calendlyUrl}\n`
+    : '';
   const academyText = academyVideo
     ? `\n\nMientras esperas al consultor, Xololo Academy:\n${academyVideo.title}\n${academyVideo.videoUrl}\n`
     : '';
   const bodyText =
     `Hola,\n\nRecibimos tu mensaje en Xololo. Un consultor lo está revisando y te escribirá lo antes posible.\n\n` +
     `Folio: ${folio}\nTema: ${topicLabel(ticket.context?.topic)}` +
+    calendlyText +
     academyText +
     `\n\nMientras tanto, puedes explorar la plataforma en ${MARKETPLACE_ROOT_URL}.`;
   return resendPost({ to, subject, html, bodyText, actor: 'buyer' });
@@ -190,6 +222,14 @@ const sendContactOpsNotice = async ({ ticket }) => {
 const buildConsultantHtml = ({ ticket, inboxUrl }) => {
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const topic = topicLabel(ticket.context?.topic);
+  const wantsCall =
+    ticket?.context?.wantsConsultant && isSellerProspectTopic(ticket?.context?.topic);
+  const calendlyUrl = ticket?.assignedTo?.calendlyUrl || null;
+  const callBadge = wantsCall
+    ? calendlyUrl
+      ? `<p style="margin-top:10px;padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:13px">El prospecto pidió <strong>videollamada pre-venta</strong>. Le mandamos tu Calendly: <a href="${esc(calendlyUrl)}">${esc(calendlyUrl)}</a></p>`
+      : `<p style="margin-top:10px;padding:10px 12px;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;font-size:13px">El prospecto pidió videollamada pre-venta pero <strong>no tienes Calendly configurado</strong>. Ponlo en /ops/contact → Consultores para no perder el próximo lead.</p>`
+    : '';
   return `
 <p>Te asignaron un lead en Xololo CRM.</p>
 <table style="border-collapse:collapse;font-size:14px">
@@ -202,7 +242,8 @@ const buildConsultantHtml = ({ ticket, inboxUrl }) => {
   <tr><td style="padding:4px 10px;color:#6b7280">Razón asignación</td><td style="padding:4px 10px"><code>${esc(ticket.assignedTo?.reason || '—')}</code></td></tr>
   <tr><td style="padding:4px 10px;color:#6b7280;vertical-align:top">Mensaje</td><td style="padding:4px 10px;white-space:pre-wrap">${esc(ticket.message || '—')}</td></tr>
 </table>
-<p style="margin-top:14px">Responde directo al email del cliente — hasta que PR 5 habilite el reply trackeado el hilo no vuelve al CRM.</p>
+${callBadge}
+<p style="margin-top:14px">Responde directo al email del cliente — hasta que armemos el reply trackeado el hilo no vuelve al CRM.</p>
 `;
 };
 

@@ -14,10 +14,15 @@
 //   4. TEMA
 //      Si el topic del ticket está en specialties.topics de algún
 //      consultor activo → ese.
-//   5. FALLBACK
-//      Nadie match → se queda sin asignar. El fallback humano es earias
-//      vía el email de OPS (ya recibe aviso del submit), y OPS puede
-//      asignar manualmente desde /ops/contact.
+//   5. FALLBACK ← PR 5
+//      Si ninguna regla anterior encontró match y la env
+//      FALLBACK_CONSULTANT_USER_ID apunta a un consultor activo, se le
+//      asigna con reason='fallback'. En la práctica es Enrique Arias:
+//      catch-all nacional.
+//   6. NO MATCH
+//      Si no hay fallback configurado o el fallback no está activo,
+//      el ticket queda sin asignar. OPS puede asignar manualmente desde
+//      /ops/contact.
 //
 // Devuelve { consultant, reason } o { consultant: null, reason: 'no_match' }.
 //
@@ -79,6 +84,16 @@ const chooseByTopic = (ticket, pool) => {
   return matches[0] || null;
 };
 
+// XOLOLO 2026-12-11 — PR 5: fallback por env. Devuelve el consultor
+// cuyo userId coincide con FALLBACK_CONSULTANT_USER_ID, siempre que esté
+// en el pool activo. En la práctica Enrique Arias. Si no está seteado
+// o no existe en el pool activo, devuelve null (sigue siendo no_match).
+const chooseFallback = pool => {
+  const fallbackUserId = String(process.env.FALLBACK_CONSULTANT_USER_ID || '').trim();
+  if (!fallbackUserId) return null;
+  return pool.find(c => c.userId === fallbackUserId) || null;
+};
+
 /**
  * Elige consultor para un ticket aplicando las reglas en orden.
  * Devuelve { consultant, reason } — consultant=null si no hubo match.
@@ -99,12 +114,19 @@ const chooseConsultantForTicket = async (ticket, { poolOverride } = {}) => {
   const byTopic = chooseByTopic(ticket, pool);
   if (byTopic) return { consultant: byTopic, reason: 'topic' };
 
+  const fallback = chooseFallback(pool);
+  if (fallback) return { consultant: fallback, reason: 'fallback' };
+
   return { consultant: null, reason: 'no_match' };
 };
 
 /**
  * Construye el shape `ticket.assignedTo` a partir del consultor elegido.
  * Si no hay consultor, devuelve null.
+ *
+ * PR 5: captura snapshot de `calendlyUrl` del consultor al momento de
+ * asignar. Así si el consultor cambia su link después, el prospecto que
+ * ya recibió el ack sigue teniendo un link válido.
  */
 const buildAssignedTo = ({ consultant, reason }) => {
   if (!consultant) return null;
@@ -112,6 +134,7 @@ const buildAssignedTo = ({ consultant, reason }) => {
     userId: consultant.userId,
     name: consultant.displayName || null,
     email: consultant.email || null,
+    calendlyUrl: consultant.calendlyUrl || null,
     assignedAt: new Date().toISOString(),
     reason,
   };

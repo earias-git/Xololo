@@ -66,6 +66,20 @@
   font-size: 14px;
 }
 
+.consultantCta {
+  padding: 14px 16px;
+  background: #eff6ff;
+  border: 1px solid #bfdbfe;
+  border-radius: 10px;
+}
+
+.consultantHint {
+  margin: 8px 0 0 28px;
+  font-size: 13px;
+  color: #1e40af;
+  line-height: 1.4;
+}
+
 .actions {
   margin-top: 8px;
 }

@@ -13,7 +13,7 @@
 import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
 import { Helmet } from 'react-helmet-async';
-import { Form as FinalForm } from 'react-final-form';
+import { Form as FinalForm, FormSpy } from 'react-final-form';
 
 import { apiBaseUrl } from '../../util/api';
 import { isScrollingDisabled } from '../../ducks/ui.duck';
@@ -23,6 +23,7 @@ import {
   Form,
   FieldTextInput,
   FieldSelect,
+  FieldCheckbox,
   PrimaryButton,
 } from '../../components';
 import TopbarContainer from '../TopbarContainer/TopbarContainer';
@@ -78,6 +79,12 @@ const TOPICS = [
   { value: 'otro', label: 'Otro' },
 ];
 
+// XOLOLO 2026-12-11 — PR 5: lista blanca de topics que ofrecen
+// videollamada pre-venta (coincide con SELLER_PROSPECT_TOPICS en
+// server/api-util/contactTopics.js — mantener en sync).
+const SELLER_PROSPECT_TOPICS = ['publicar_producto', 'configurar_tienda', 'comunidad_opf'];
+const isSellerProspectTopic = t => SELLER_PROSPECT_TOPICS.includes(t);
+
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
 const validate = values => {
@@ -98,6 +105,14 @@ const ContactPage = () => {
   const handleSubmit = async values => {
     setSubmitError(null);
     try {
+      // PR 5: solo mandamos wantsConsultant=true si el topic es
+      // seller-prospect Y el user marcó el checkbox. En cualquier otro
+      // caso, false explícito (el server lo trata como "no pidió").
+      const topic = values.topic || 'otro';
+      const wantsConsultant =
+        isSellerProspectTopic(topic) && Array.isArray(values.wantsConsultant)
+          ? values.wantsConsultant.includes('yes')
+          : false;
       const res = await fetch(`${apiBaseUrl()}/api/contact/submit`, {
         method: 'POST',
         credentials: 'include',
@@ -107,8 +122,9 @@ const ContactPage = () => {
           email: values.email,
           phone: values.phone || '',
           state: values.state || '',
-          topic: values.topic || 'otro',
+          topic,
           message: values.message,
+          wantsConsultant,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -221,6 +237,28 @@ const ContactPage = () => {
                     type="textarea"
                     placeholder="Cuéntanos qué necesitas. Mientras más contexto, mejor te podemos ayudar."
                   />
+
+                  {/* PR 5: videollamada pre-venta. Solo se muestra cuando
+                     el topic es seller-prospect (publicar_producto,
+                     configurar_tienda o comunidad_opf). */}
+                  <FormSpy subscription={{ values: true }}>
+                    {({ values }) =>
+                      isSellerProspectTopic(values.topic) ? (
+                        <div className={css.consultantCta}>
+                          <FieldCheckbox
+                            id="contact-wants-consultant"
+                            name="wantsConsultant"
+                            value="yes"
+                            label="Quiero que un consultor Xololo me contacte y me explique cómo vender"
+                          />
+                          <p className={css.consultantHint}>
+                            Si lo marcas, te mandamos un link para agendar videollamada
+                            pre-venta con el consultor que te toque. Es gratis.
+                          </p>
+                        </div>
+                      ) : null
+                    }
+                  </FormSpy>
 
                   {submitError ? <div className={css.error}>{submitError}</div> : null}
 

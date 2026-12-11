@@ -169,6 +169,9 @@ const upsert = async (req, res) => {
     const displayName = String(body.displayName || '').trim().slice(0, 120);
     const notes = String(body.notes || '').trim().slice(0, 1000) || null;
     const isActive = body.isActive !== false; // default true
+    // PR 5: validación simple de Calendly. Si viene vacío, el storage lo
+    // normaliza a null. Si viene con otro host, también → null (silencioso).
+    const calendlyUrl = body.calendlyUrl === undefined ? undefined : String(body.calendlyUrl || '').trim();
 
     const specialties = {
       states: Array.isArray(body.specialties?.states)
@@ -183,7 +186,7 @@ const upsert = async (req, res) => {
     };
 
     const saved = await upsertConsultant(
-      { userId, email, displayName, notes, isActive, specialties },
+      { userId, email, displayName, calendlyUrl, notes, isActive, specialties },
       { operatorEmail: req.operator?.email || null }
     );
     return res.json({ ok: true, consultant: saved });

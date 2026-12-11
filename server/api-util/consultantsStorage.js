@@ -14,6 +14,7 @@
 // Shape de un consultor:
 //   {
 //     userId, email, displayName,
+//     calendlyUrl: 'https://calendly.com/juan/llamada-xololo' | null,
 //     specialties: {
 //       states:      ['Querétaro', ...],
 //       communities: ['opf', ...],
@@ -24,6 +25,12 @@
 //     createdAt, updatedAt,
 //     createdBy, updatedBy,          // operator email
 //   }
+//
+// calendlyUrl: PR 5. Link personal del consultor (Calendly free basta).
+// Si está presente, el motor de PR 5 lo adjunta al assignedTo del ticket
+// y el ack email al prospecto incluye CTA "Agenda videollamada" cuando
+// el prospecto marcó wantsConsultant en /contacto y el topic es
+// seller-prospect.
 
 const {
   S3Client,
@@ -85,12 +92,27 @@ const deleteObject = async key => {
   await client.send(new DeleteObjectCommand({ Bucket: BUCKET(), Key: key }));
 };
 
+const normalizeCalendly = raw => {
+  const v = String(raw == null ? '' : raw).trim();
+  if (!v) return null;
+  // Aceptamos solo URLs de calendly.com (free o pago). Rechazamos para
+  // evitar pegar un link random.
+  if (!/^https:\/\/calendly\.com\//i.test(v)) return null;
+  // Normaliza quitando tracking params largos (opcional).
+  return v.slice(0, 500);
+};
+
 const upsertConsultant = async (next, { operatorEmail } = {}) => {
   const now = new Date().toISOString();
   const existing = next.userId ? await getObjectJson(keyByUser(next.userId)) : null;
+  const calendlyUrl =
+    next.calendlyUrl === undefined
+      ? existing?.calendlyUrl || null
+      : normalizeCalendly(next.calendlyUrl);
   const merged = {
     ...(existing || {}),
     ...next,
+    calendlyUrl,
     specialties: {
       states: Array.isArray(next.specialties?.states) ? next.specialties.states : [],
       communities: Array.isArray(next.specialties?.communities)

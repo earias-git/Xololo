@@ -74,6 +74,7 @@ const ASSIGN_REASON_LABEL = {
   community: 'Comunidad',
   state: 'Estado',
   topic: 'Tema',
+  fallback: 'Fallback nacional',
   manual: 'Manual (OPS)',
   no_match: 'Sin match',
   no_active_consultants: 'No hay consultores activos',
@@ -259,6 +260,11 @@ const TicketsTab = () => {
                   Sin asignar
                 </div>
               )}
+              {t.context?.wantsConsultant ? (
+                <div style={{ marginTop: 4, fontSize: 10, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.3 }}>
+                  Pidió videollamada
+                </div>
+              ) : null}
             </button>
           ))}
         </div>
@@ -306,6 +312,44 @@ const TicketsTab = () => {
             <div style={{ marginTop: 12, fontSize: 13, whiteSpace: 'pre-wrap', color: '#111827' }}>
               {detail.ticket.message}
             </div>
+
+            {/* XOLOLO 2026-12-11 — PR 5: videollamada pre-venta (Calendly) */}
+            {detail.ticket.context?.wantsConsultant ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 10,
+                  background: detail.ticket.assignedTo?.calendlyUrl ? '#eff6ff' : '#fef3c7',
+                  border: `1px solid ${detail.ticket.assignedTo?.calendlyUrl ? '#bfdbfe' : '#fcd34d'}`,
+                  borderRadius: 6,
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  Videollamada pre-venta
+                </div>
+                {detail.ticket.assignedTo?.calendlyUrl ? (
+                  <>
+                    <div style={{ fontWeight: 600, color: '#111827' }}>
+                      El prospecto recibió el link Calendly del consultor asignado.
+                    </div>
+                    <a
+                      href={detail.ticket.assignedTo.calendlyUrl}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{ fontSize: 12, color: '#2563eb', wordBreak: 'break-all' }}
+                    >
+                      {detail.ticket.assignedTo.calendlyUrl}
+                    </a>
+                  </>
+                ) : (
+                  <div style={{ fontWeight: 600, color: '#92400e' }}>
+                    Pidió videollamada pero el consultor asignado no tiene Calendly configurado.
+                    No se envió link. Agrégale uno en Consultores.
+                  </div>
+                )}
+              </div>
+            ) : null}
 
             {/* XOLOLO 2026-12-11 — PR 4: recurso de Xololo Academy enviado */}
             {detail.ticket.academyVideoSent ? (
@@ -443,6 +487,7 @@ const emptyConsultant = () => ({
   userId: '',
   email: '',
   displayName: '',
+  calendlyUrl: '',
   isActive: true,
   notes: '',
   specialties: { states: [], communities: [], topics: [] },
@@ -626,6 +671,21 @@ const ConsultantsTab = () => {
                   onChange={e => setEditing({ ...editing, displayName: e.target.value })}
                   style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
                 />
+              </label>
+
+              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
+                Link de Calendly (opcional)
+                <input
+                  type="url"
+                  value={editing.calendlyUrl || ''}
+                  onChange={e => setEditing({ ...editing, calendlyUrl: e.target.value.trim() })}
+                  placeholder="https://calendly.com/tu-usuario/llamada-xololo"
+                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
+                />
+                <span style={{ display: 'block', fontSize: 11, color: '#6b7280', marginTop: 4 }}>
+                  Calendly free alcanza (1 tipo de evento). Si lo pones, los prospectos de seller que
+                  pidan videollamada reciben este link en su acuse.
+                </span>
               </label>
 
               <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
