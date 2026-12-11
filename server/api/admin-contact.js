@@ -26,6 +26,7 @@ const {
   getConsultant,
   removeConsultant,
 } = require('../api-util/consultantsStorage');
+const { sendConvertedNotification } = require('../api-util/opsConsultorEmail');
 const {
   chooseConsultantForTicket,
   buildAssignedTo,
@@ -231,6 +232,20 @@ const linkUser = async (req, res) => {
       by: req.operator?.email || 'ops',
       note: `manual_link userId=${sellerUserId}`,
     });
+
+    // XOLOLO 2026-12-11 — PR 10: avísale al consultor asignado. Fire-and-forget.
+    if (ticket.assignedTo?.userId) {
+      try {
+        const consultant = await getConsultant(ticket.assignedTo.userId);
+        if (consultant?.email) {
+          await sendConvertedNotification({ ticket, consultant, mode: 'manual_admin' });
+        }
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[admin-contact.linkUser.notify]', e?.message);
+      }
+    }
+
     return res.json({ ok: true, ticket });
   } catch (e) {
     if (e?.message === 'ticket_not_found') {

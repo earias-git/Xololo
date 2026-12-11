@@ -313,6 +313,32 @@ const TicketsTab = () => {
               {detail.ticket.message}
             </div>
 
+            {/* XOLOLO 2026-12-11 — PR 10: badge si el prospecto convirtió en seller */}
+            {detail.ticket.convertedToSellerId ? (
+              <div
+                style={{
+                  marginTop: 14,
+                  padding: 10,
+                  background: '#ecfdf5',
+                  border: '1px solid #a7f3d0',
+                  borderRadius: 6,
+                  fontSize: 13,
+                }}
+              >
+                <div style={{ fontSize: 11, color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                  ✓ Convertido en seller
+                </div>
+                <div>
+                  Seller ID <code style={{ fontSize: 12, color: '#065f46' }}>{detail.ticket.convertedToSellerId}</code>
+                </div>
+                {detail.ticket.convertedAt ? (
+                  <div style={{ fontSize: 11, color: '#6b7280', marginTop: 2 }}>
+                    Linkeado {new Date(detail.ticket.convertedAt).toLocaleString('es-MX')}
+                  </div>
+                ) : null}
+              </div>
+            ) : null}
+
             {/* XOLOLO 2026-12-11 — PR 6: booking del scheduler Xololo */}
             {detail.ticket.booking?.status === 'confirmed' ? (
               <div

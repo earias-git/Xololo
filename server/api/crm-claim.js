@@ -11,7 +11,12 @@
 // no hace nada.
 
 const { getSdk } = require('../api-util/sdk');
-const { linkProspectsByEmail } = require('../api-util/contactStorage');
+const {
+  linkProspectsByEmail,
+  getTicketById,
+} = require('../api-util/contactStorage');
+const { getConsultant } = require('../api-util/consultantsStorage');
+const { sendConvertedNotification } = require('../api-util/opsConsultorEmail');
 
 const claimMe = async (req, res) => {
   try {
@@ -37,6 +42,26 @@ const claimMe = async (req, res) => {
       by: 'system',
       note: `auto_link email=${email}`,
     });
+
+    // XOLOLO 2026-12-11 — PR 10: por cada ticket linkeado, avísale a su
+    // consultor asignado. Fire-and-forget; si falla alguno no abortamos.
+    if (result.linked > 0) {
+      await Promise.all(
+        result.ids.map(async id => {
+          try {
+            const ticket = await getTicketById(id);
+            if (!ticket?.assignedTo?.userId) return;
+            const consultant = await getConsultant(ticket.assignedTo.userId);
+            if (!consultant?.email) return;
+            await sendConvertedNotification({ ticket, consultant, mode: 'auto' });
+          } catch (e) {
+            // eslint-disable-next-line no-console
+            console.warn('[crm-claim.notify]', id, e?.message);
+          }
+        })
+      );
+    }
+
     return res.json({ ok: true, linked: result.linked });
   } catch (e) {
     // eslint-disable-next-line no-console
