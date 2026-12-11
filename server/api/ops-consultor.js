@@ -85,22 +85,75 @@ const genToken = () => crypto.randomBytes(16).toString('base64url');
 // GET /api/ops/consultor/me
 // ---------------------------------------------------------------------
 
+// XOLOLO 2026-12-11 — PR 11: timestamp del último evento del ticket.
+// Si no hay history, usamos updatedAt / createdAt como fallback.
+const lastActivityAt = ticket => {
+  const hist = Array.isArray(ticket.history) ? ticket.history : [];
+  const lastHist = hist.length ? hist[hist.length - 1]?.at : null;
+  return lastHist || ticket.updatedAt || ticket.createdAt || null;
+};
+
+const STALE_DAYS = 14;
+const MS_PER_DAY = 86400000;
+
+const computeStats = tickets => {
+  const now = Date.now();
+  const monthStart = new Date();
+  monthStart.setHours(0, 0, 0, 0);
+  monthStart.setDate(1);
+  const monthStartMs = monthStart.getTime();
+
+  const open = tickets.filter(t => t.status === 'open' || t.status === 'in_progress');
+  const converted = tickets.filter(t => t.convertedToSellerId);
+  const scheduled = tickets.filter(t => t.booking?.status === 'confirmed');
+
+  const createdThisMonth = tickets.filter(t => {
+    const t0 = new Date(t.createdAt || 0).getTime();
+    return t0 >= monthStartMs;
+  }).length;
+
+  const total = tickets.length;
+  const conversionRatePct = total ? Math.round((converted.length / total) * 100) : 0;
+
+  const daysArr = converted
+    .map(t => {
+      const a = new Date(t.createdAt || 0).getTime();
+      const b = new Date(t.convertedAt || 0).getTime();
+      return a && b && b > a ? (b - a) / MS_PER_DAY : null;
+    })
+    .filter(d => d != null && Number.isFinite(d));
+  const avgDaysToConvert = daysArr.length
+    ? Math.round((daysArr.reduce((s, x) => s + x, 0) / daysArr.length) * 10) / 10
+    : null;
+
+  const staleCount = open.filter(t => {
+    if (t.convertedToSellerId) return false;
+    const la = lastActivityAt(t);
+    if (!la) return true;
+    return (now - new Date(la).getTime()) / MS_PER_DAY > STALE_DAYS;
+  }).length;
+
+  return {
+    total,
+    open: open.length,
+    scheduled: scheduled.length,
+    converted: converted.length,
+    createdThisMonth,
+    conversionRatePct,
+    avgDaysToConvert,
+    staleCount,
+    staleThresholdDays: STALE_DAYS,
+  };
+};
+
 const getMe = async (req, res) => {
   try {
     const consultant = await resolveMyConsultant(req);
     const tickets = await listTicketsByConsultantUserId(consultant.userId);
-    const open = tickets.filter(t => t.status === 'open' || t.status === 'in_progress');
-    const converted = tickets.filter(t => t.convertedToSellerId);
-    const scheduled = tickets.filter(t => t.booking?.status === 'confirmed');
     return res.json({
       ok: true,
       consultant,
-      stats: {
-        total: tickets.length,
-        open: open.length,
-        scheduled: scheduled.length,
-        converted: converted.length,
-      },
+      stats: computeStats(tickets),
     });
   } catch (e) {
     if (e?.http) return res.status(e.http).json({ error: e.error });
@@ -142,8 +195,14 @@ const listMyTickets = async (req, res) => {
   try {
     const consultant = await resolveMyConsultant(req);
     const tickets = await listTicketsByConsultantUserId(consultant.userId);
-    tickets.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
-    return res.json({ ok: true, items: tickets });
+    // PR 11: adjunta lastActivityAt computado para que el cliente
+    // filtre "pendientes" sin re-escanear history.
+    const enriched = tickets.map(t => ({
+      ...t,
+      lastActivityAt: lastActivityAt(t),
+    }));
+    enriched.sort((a, b) => new Date(b.createdAt || 0) - new Date(a.createdAt || 0));
+    return res.json({ ok: true, items: enriched, staleThresholdDays: STALE_DAYS });
   } catch (e) {
     if (e?.http) return res.status(e.http).json({ error: e.error });
     // eslint-disable-next-line no-console

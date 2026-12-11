@@ -462,9 +462,36 @@ const NoteModal = ({ ticket, onClose, onSaved }) => {
   );
 };
 
-const ProspectsTab = ({ consultant, tickets, reload }) => {
+const ProspectsTab = ({ consultant, tickets, staleThresholdDays, reload }) => {
   const [selectedId, setSelectedId] = useState(null);
-  const [modal, setModal] = useState(null); // null | 'new' | 'outreach' | 'note'
+  const [modal, setModal] = useState(null); // null | 'new' | 'outreach' | 'note' | 'link'
+  // PR 11: filtros rápidos
+  const [filter, setFilter] = useState('all'); // all | stale | scheduled | converted
+
+  const now = Date.now();
+  const staleCutoffMs = now - (staleThresholdDays || 14) * 86400000;
+  const isStale = t => {
+    if (t.convertedToSellerId) return false;
+    if (t.status === 'closed') return false;
+    const la = t.lastActivityAt || t.updatedAt || t.createdAt;
+    if (!la) return true;
+    return new Date(la).getTime() < staleCutoffMs;
+  };
+
+  const filtered = useMemo(() => {
+    switch (filter) {
+      case 'stale':
+        return tickets.filter(isStale);
+      case 'scheduled':
+        return tickets.filter(t => t.booking?.status === 'confirmed');
+      case 'converted':
+        return tickets.filter(t => t.convertedToSellerId);
+      default:
+        return tickets;
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filter, tickets, staleThresholdDays]);
+
   const selected = useMemo(
     () => tickets.find(t => t.id === selectedId) || null,
     [tickets, selectedId]
@@ -484,14 +511,44 @@ const ProspectsTab = ({ consultant, tickets, reload }) => {
       <div>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
           <div style={{ fontSize: 12, color: '#6b7280' }}>
-            {tickets.length} prospecto{tickets.length === 1 ? '' : 's'}
+            {filtered.length} / {tickets.length} prospecto{tickets.length === 1 ? '' : 's'}
           </div>
           <button type="button" className={css.primaryBtn} onClick={() => setModal('new')}>
             + Registrar prospecto
           </button>
         </div>
+        {/* PR 11: filtros rápidos */}
+        <div style={{ display: 'flex', gap: 6, marginBottom: 10, flexWrap: 'wrap' }}>
+          {[
+            { key: 'all', label: `Todos (${tickets.length})` },
+            { key: 'stale', label: `Pendientes >${staleThresholdDays || 14}d (${tickets.filter(isStale).length})` },
+            { key: 'scheduled', label: `Con cita (${tickets.filter(t => t.booking?.status === 'confirmed').length})` },
+            { key: 'converted', label: `Convertidos (${tickets.filter(t => t.convertedToSellerId).length})` },
+          ].map(f => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              style={{
+                padding: '4px 10px',
+                background: filter === f.key ? '#4f46e5' : '#fff',
+                color: filter === f.key ? '#fff' : '#374151',
+                border: `1px solid ${filter === f.key ? '#4f46e5' : '#e5e7eb'}`,
+                borderRadius: 999,
+                cursor: 'pointer',
+                fontSize: 11,
+                fontWeight: filter === f.key ? 600 : 400,
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
+        </div>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-          {tickets.map(t => (
+          {filtered.length === 0 ? (
+            <p style={{ color: '#9ca3af', fontSize: 13 }}>No hay prospectos en este filtro.</p>
+          ) : null}
+          {filtered.map(t => (
             <button
               key={t.id}
               type="button"
@@ -774,6 +831,7 @@ const PerfilTab = ({ consultant, reload }) => {
 const ConsultorView = ({ onBack }) => {
   const [state, setState] = useState({ loading: true, consultant: null, stats: null, error: null });
   const [tickets, setTickets] = useState([]);
+  const [staleThresholdDays, setStaleThresholdDays] = useState(14);
   const [tab, setTab] = useState('prospects');
 
   const load = useCallback(() => {
@@ -798,6 +856,9 @@ const ConsultorView = ({ onBack }) => {
         error: null,
       });
       setTickets(ticketsRes.ok ? ticketsRes.data.items || [] : []);
+      if (ticketsRes.ok && ticketsRes.data.staleThresholdDays) {
+        setStaleThresholdDays(ticketsRes.data.staleThresholdDays);
+      }
     });
   }, []);
 
@@ -831,13 +892,59 @@ const ConsultorView = ({ onBack }) => {
   const stats = state.stats || { total: 0, open: 0, scheduled: 0, converted: 0 };
   const sellerTickets = tickets.filter(t => t.convertedToSellerId);
 
+  const StatCard = ({ label, value, sub, bg, color }) => (
+    <div
+      style={{
+        padding: 12,
+        background: bg || '#fff',
+        border: '1px solid #e5e7eb',
+        borderRadius: 10,
+        minWidth: 0,
+      }}
+    >
+      <div style={{ fontSize: 11, color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+        {label}
+      </div>
+      <div style={{ fontSize: 24, fontWeight: 700, color: color || '#111827' }}>{value}</div>
+      {sub ? <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>{sub}</div> : null}
+    </div>
+  );
+
   return (
     <div className={css.card}>
       <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
       <h1 className={css.title}>Mi dashboard · {state.consultant?.displayName || state.consultant?.email}</h1>
       <p className={css.subtitle}>
-        {stats.total} prospecto{stats.total === 1 ? '' : 's'} · {stats.open} abierto{stats.open === 1 ? '' : 's'} · {stats.scheduled} con cita agendada · {stats.converted} convertido{stats.converted === 1 ? '' : 's'} a seller
+        {stats.total} prospecto{stats.total === 1 ? '' : 's'} en total · {stats.createdThisMonth} este mes
       </p>
+
+      {/* PR 11: stat cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12, marginBottom: 24 }}>
+        <StatCard
+          label="Abiertos"
+          value={stats.open}
+          sub={`${stats.scheduled} con cita`}
+        />
+        <StatCard
+          label="Conversión"
+          value={`${stats.conversionRatePct || 0}%`}
+          sub={`${stats.converted} de ${stats.total}`}
+          bg="#f0fdf4"
+          color="#047857"
+        />
+        <StatCard
+          label="Días a convertir"
+          value={stats.avgDaysToConvert != null ? `${stats.avgDaysToConvert}d` : '—'}
+          sub={stats.converted ? `promedio de ${stats.converted}` : 'aún sin conversiones'}
+        />
+        <StatCard
+          label={`Pendientes >${stats.staleThresholdDays || 14}d`}
+          value={stats.staleCount || 0}
+          sub="sin actividad reciente"
+          bg={stats.staleCount ? '#fef3c7' : '#fff'}
+          color={stats.staleCount ? '#92400e' : '#111827'}
+        />
+      </div>
 
       <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e5e7eb', marginBottom: 20 }}>
         {[
@@ -868,6 +975,7 @@ const ConsultorView = ({ onBack }) => {
         <ProspectsTab
           consultant={state.consultant}
           tickets={tickets}
+          staleThresholdDays={staleThresholdDays}
           reload={load}
         />
       ) : tab === 'sellers' ? (
