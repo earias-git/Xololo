@@ -16,10 +16,17 @@ const {
   getAvailability,
   hasAnyAvailability,
   createBooking,
+  updateBooking,
+  cancelBooking,
+  getBookingById,
   hasBookingAt,
 } = require('../api-util/schedulerStorage');
 const { generateFreeSlots, groupSlotsByDay } = require('../api-util/schedulerEngine');
-const { sendBookingConfirmations } = require('../api-util/schedulerEmail');
+const {
+  sendBookingConfirmations,
+  sendBookingUpdate,
+  sendBookingCancel,
+} = require('../api-util/schedulerEmail');
 const { isSellerProspectTopic } = require('../api-util/contactTopics');
 
 // -------------------------------------------------------------------
@@ -64,6 +71,12 @@ const getSchedulerContext = async (req, res) => {
     if (!hasAnyAvailability(availability)) {
       return res.json({ ok: true, state: 'no_availability' });
     }
+    const { slots, timezone, durationMinutes, windowDays } = await generateFreeSlots(
+      availability,
+      consultantUserId
+    );
+    const days = groupSlotsByDay({ slots, timezone });
+
     if (alreadyBooked) {
       return res.json({
         ok: true,
@@ -71,16 +84,16 @@ const getSchedulerContext = async (req, res) => {
         booking: {
           scheduledAtUtc: ticket.booking.scheduledAtUtc,
           timezone: ticket.booking.timezone,
+          durationMinutes: ticket.booking.durationMinutes,
           consultantName: ticket.booking.consultantName,
+          meetingUrl: ticket.booking.meetingUrl || null,
         },
+        // PR 7: incluimos slots para habilitar reschedule inline.
+        days,
+        durationMinutes,
+        windowDays,
       });
     }
-
-    const { slots, timezone, durationMinutes, windowDays } = await generateFreeSlots(
-      availability,
-      consultantUserId
-    );
-    const days = groupSlotsByDay({ slots, timezone });
 
     return res.json({
       ok: true,
@@ -158,6 +171,7 @@ const book = async (req, res) => {
 
     const booking = await createBooking({
       ticketId: ticket.id,
+      ticketToken: ticket.token,
       consultantUserId,
       consultantEmail: consultant.email,
       consultantName: consultant.displayName || null,
@@ -181,6 +195,7 @@ const book = async (req, res) => {
       timezone: booking.timezone,
       consultantName: booking.consultantName,
       consultantEmail: booking.consultantEmail,
+      meetingUrl: booking.meetingUrl || null,
       createdAt: booking.createdAt,
     };
     ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
@@ -224,7 +239,160 @@ const book = async (req, res) => {
   }
 };
 
+// -------------------------------------------------------------------
+// POST /api/public/scheduler/:token/reschedule
+// -------------------------------------------------------------------
+
+const reschedule = async (req, res) => {
+  try {
+    const { token } = req.params;
+    if (!token) return res.status(400).json({ error: 'token_required' });
+    const slotUtcIso = String(req.body?.slotUtcIso || '').trim();
+    if (!slotUtcIso || !/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/.test(slotUtcIso)) {
+      return res.status(400).json({ error: 'slot_invalid' });
+    }
+
+    const ticket = await getTicketByToken(token);
+    if (!ticket) return res.status(404).json({ error: 'not_found' });
+    if (ticket.status === 'closed') return res.status(410).json({ error: 'ticket_closed' });
+    const bookingId = ticket.booking?.id;
+    if (!bookingId || ticket.booking?.status !== 'confirmed') {
+      return res.status(409).json({ error: 'no_active_booking' });
+    }
+    const consultantUserId = ticket.assignedTo?.userId;
+    if (!consultantUserId) return res.status(409).json({ error: 'no_consultant' });
+
+    const [consultant, availability, existing] = await Promise.all([
+      getConsultant(consultantUserId),
+      getAvailability(consultantUserId),
+      getBookingById(bookingId),
+    ]);
+    if (!consultant || !consultant.isActive) {
+      return res.status(409).json({ error: 'consultant_unavailable' });
+    }
+    if (!hasAnyAvailability(availability)) {
+      return res.status(409).json({ error: 'no_availability' });
+    }
+    if (!existing || existing.status === 'cancelled') {
+      return res.status(409).json({ error: 'no_active_booking' });
+    }
+
+    // Verifica que el slot elegido esté libre (ignora el slot que la
+    // reserva actual ocupa — si eligen "el mismo", es noop).
+    if (slotUtcIso === existing.scheduledAtUtc) {
+      return res.status(400).json({ error: 'same_slot' });
+    }
+    const { slots } = await generateFreeSlots(availability, consultantUserId);
+    const slot = slots.find(s => s.startUtcIso === slotUtcIso);
+    if (!slot) return res.status(409).json({ error: 'slot_unavailable' });
+    if (await hasBookingAt(consultantUserId, slotUtcIso)) {
+      return res.status(409).json({ error: 'slot_unavailable' });
+    }
+
+    const updated = await updateBooking(bookingId, { scheduledAtUtc: slotUtcIso });
+
+    const now = new Date().toISOString();
+    ticket.booking = {
+      ...ticket.booking,
+      status: 'confirmed',
+      scheduledAtUtc: updated.scheduledAtUtc,
+      updatedAt: now,
+    };
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+    ticket.history.push({
+      at: now,
+      by: 'prospect',
+      type: 'scheduler_rescheduled',
+      note: `new_slot=${slotUtcIso}`,
+    });
+    try {
+      await updateTicket(ticket);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[public-scheduler.reschedule updateTicket]', e?.message);
+    }
+
+    let emails = { prospectEmail: false, consultantEmail: false };
+    try {
+      emails = await sendBookingUpdate({ booking: updated });
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[public-scheduler.reschedule emails]', e?.message);
+    }
+
+    return res.json({
+      ok: true,
+      booking: {
+        scheduledAtUtc: updated.scheduledAtUtc,
+        durationMinutes: updated.durationMinutes,
+        timezone: updated.timezone,
+        consultantName: updated.consultantName,
+        meetingUrl: updated.meetingUrl || null,
+      },
+      emails,
+    });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[public-scheduler.reschedule]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// -------------------------------------------------------------------
+// POST /api/public/scheduler/:token/cancel
+// -------------------------------------------------------------------
+
+const cancel = async (req, res) => {
+  try {
+    const { token } = req.params;
+    if (!token) return res.status(400).json({ error: 'token_required' });
+    const ticket = await getTicketByToken(token);
+    if (!ticket) return res.status(404).json({ error: 'not_found' });
+    if (ticket.status === 'closed') return res.status(410).json({ error: 'ticket_closed' });
+    const bookingId = ticket.booking?.id;
+    if (!bookingId || ticket.booking?.status !== 'confirmed') {
+      return res.status(409).json({ error: 'no_active_booking' });
+    }
+
+    const cancelled = await cancelBooking(bookingId);
+
+    const now = new Date().toISOString();
+    ticket.booking = {
+      ...ticket.booking,
+      status: 'cancelled',
+      cancelledAt: now,
+    };
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+    ticket.history.push({
+      at: now,
+      by: 'prospect',
+      type: 'scheduler_cancelled',
+    });
+    try {
+      await updateTicket(ticket);
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[public-scheduler.cancel updateTicket]', e?.message);
+    }
+
+    try {
+      await sendBookingCancel({ booking: cancelled });
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[public-scheduler.cancel emails]', e?.message);
+    }
+
+    return res.json({ ok: true });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[public-scheduler.cancel]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getSchedulerContext,
   book,
+  reschedule,
+  cancel,
 };

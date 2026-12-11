@@ -65,6 +65,10 @@ const SchedulerPage = () => {
   const [selected, setSelected] = useState(null);
   const [booking, setBooking] = useState(false);
   const [confirmed, setConfirmed] = useState(null);
+  // PR 7: 'book' (nueva) | 'reschedule' (pick nuevo slot) | null (ver solo)
+  const [mode, setMode] = useState(null);
+  const [cancelled, setCancelled] = useState(false);
+  const [cancelling, setCancelling] = useState(false);
 
   useEffect(() => {
     if (!token) return;
@@ -97,8 +101,9 @@ const SchedulerPage = () => {
   const bookSlot = async () => {
     if (!selected) return;
     setBooking(true);
+    const action = mode === 'reschedule' ? 'reschedule' : 'book';
     try {
-      const res = await fetch(`${apiBaseUrl()}/api/public/scheduler/${encodeURIComponent(token)}/book`, {
+      const res = await fetch(`${apiBaseUrl()}/api/public/scheduler/${encodeURIComponent(token)}/${action}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ slotUtcIso: selected }),
@@ -106,7 +111,6 @@ const SchedulerPage = () => {
       const payload = await res.json().catch(() => ({}));
       if (!res.ok || !payload?.ok) {
         if (payload?.error === 'slot_unavailable') {
-          // Refresca slots
           const refresh = await fetch(`${apiBaseUrl()}/api/public/scheduler/${encodeURIComponent(token)}`).then(r => r.json()).catch(() => null);
           if (refresh?.ok) setData(refresh);
           alert('Ese horario se acaba de ocupar. Elige otro, por favor.');
@@ -114,36 +118,124 @@ const SchedulerPage = () => {
           setBooking(false);
           return;
         }
+        if (payload?.error === 'same_slot') {
+          alert('Ese es el mismo horario de tu cita actual.');
+          setBooking(false);
+          return;
+        }
         alert('No pudimos agendar. Intenta de nuevo en un momento.');
         setBooking(false);
         return;
       }
-      setConfirmed(payload.booking);
+      setConfirmed({ ...payload.booking, mode: action });
     } finally {
       setBooking(false);
     }
   };
 
+  const cancelBooking = async () => {
+    if (!window.confirm('¿Cancelar tu videollamada? Te mandaremos un correo con el aviso.')) return;
+    setCancelling(true);
+    try {
+      const res = await fetch(`${apiBaseUrl()}/api/public/scheduler/${encodeURIComponent(token)}/cancel`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: '{}',
+      });
+      const payload = await res.json().catch(() => ({}));
+      if (!res.ok || !payload?.ok) {
+        alert('No pudimos cancelar la cita. Intenta de nuevo o contáctanos.');
+        return;
+      }
+      setCancelled(true);
+    } finally {
+      setCancelling(false);
+    }
+  };
+
+  const renderSlotPicker = (days, durationMinutes, windowDays, timezone, submitLabel) => (
+    <>
+      <p className={css.intro}>
+        Elige un horario. Los horarios muestran tu hora local ({timezone || 'America/Mexico_City'}), duración {durationMinutes || 30} min.
+      </p>
+      {!days?.length ? (
+        <p className={css.hint}>No hay horarios disponibles en los próximos {windowDays || 14} días. Intenta más tarde o escríbenos.</p>
+      ) : (
+        <div className={css.days}>
+          {days.map(day => (
+            <div key={day.date} className={css.day}>
+              <h3 className={css.dayTitle}>{day.dateLabel}</h3>
+              <div className={css.slots}>
+                {day.slots.map(slot => (
+                  <button
+                    key={slot.startUtcIso}
+                    type="button"
+                    onClick={() => setSelected(slot.startUtcIso)}
+                    className={`${css.slot} ${selected === slot.startUtcIso ? css.slotSelected : ''}`}
+                  >
+                    {slot.timeLabel}
+                  </button>
+                ))}
+              </div>
+            </div>
+          ))}
+        </div>
+      )}
+      {selected ? (
+        <div className={css.confirmBar}>
+          <div className={css.confirmSummary}>
+            {fmtDate(selected)} · {fmtHour(selected)} hrs
+          </div>
+          <button
+            type="button"
+            className={css.confirmBtn}
+            onClick={bookSlot}
+            disabled={booking}
+          >
+            {booking ? 'Procesando…' : submitLabel}
+          </button>
+        </div>
+      ) : null}
+    </>
+  );
+
   const content = useMemo(() => {
     if (loading) return <p className={css.hint}>Cargando tu agenda…</p>;
     if (error) return <p className={css.errorText}>{error}</p>;
+    if (cancelled) {
+      return (
+        <section className={css.stateCard}>
+          <h2 className={css.stateTitle}>Cancelación confirmada</h2>
+          <p>Tu videollamada fue cancelada. Te mandamos el aviso por correo y liberamos el horario en tu calendario. Si cambias de opinión, puedes agendar de nuevo desde el link del acuse.</p>
+        </section>
+      );
+    }
     if (confirmed) {
+      const verb = confirmed.mode === 'reschedule' ? 'Reagendamos' : 'Agendamos';
       return (
         <section className={css.confirmedCard}>
-          <h2 className={css.confirmedTitle}>¡Listo! Agendamos tu videollamada</h2>
+          <h2 className={css.confirmedTitle}>¡Listo! {verb} tu videollamada</h2>
           <p className={css.confirmedWhen}>
             <strong>{fmtDate(confirmed.scheduledAtUtc)}</strong>
             <br />
             {fmtHour(confirmed.scheduledAtUtc)} hrs ({confirmed.timezone || 'America/Mexico_City'}) · {confirmed.durationMinutes || 30} min
           </p>
-          <p>Te mandamos un correo con el invite de calendario (.ics) para que lo agregues a Google, Outlook o Apple Calendar. El consultor te enviará el link de la videollamada por correo.</p>
-          <p className={css.hint}>Si no puedes conectarte, responde al correo del consultor para reagendar.</p>
+          {confirmed.meetingUrl ? (
+            <div style={{ margin: '14px 0' }}>
+              <a href={confirmed.meetingUrl} target="_blank" rel="noopener noreferrer" className={css.confirmBtn} style={{ display: 'inline-block' }}>
+                Entrar a la videollamada
+              </a>
+              <p style={{ margin: '8px 0 0', fontSize: 12 }}>O copia: <code style={{ wordBreak: 'break-all' }}>{confirmed.meetingUrl}</code></p>
+            </div>
+          ) : null}
+          <p>Te mandamos un correo con el invite de calendario (.ics) para que lo agregues a Google, Outlook o Apple Calendar.</p>
+          <p className={css.hint}>Si necesitas moverla o cancelar, recarga esta página.</p>
         </section>
       );
     }
     if (!data) return null;
     const stateMsg = STATE_MESSAGES[data.state];
-    if (stateMsg) {
+    if (stateMsg && data.state !== 'already_booked') {
       return (
         <section className={css.stateCard}>
           <h2 className={css.stateTitle}>{stateMsg.title}</h2>
@@ -151,53 +243,69 @@ const SchedulerPage = () => {
         </section>
       );
     }
-    if (data.state !== 'ready') return <p className={css.hint}>Estado desconocido ({data.state}).</p>;
-    return (
-      <>
-        <p className={css.intro}>
-          Elige un horario que te acomode. Los horarios muestran tu hora local ({data.timezone || 'America/Mexico_City'}), duración {data.durationMinutes || 30} min.
-        </p>
-        {!data.days?.length ? (
-          <p className={css.hint}>No hay horarios disponibles en los próximos {data.windowDays || 14} días. Intenta más tarde o escríbenos.</p>
-        ) : (
-          <div className={css.days}>
-            {data.days.map(day => (
-              <div key={day.date} className={css.day}>
-                <h3 className={css.dayTitle}>{day.dateLabel}</h3>
-                <div className={css.slots}>
-                  {day.slots.map(slot => (
-                    <button
-                      key={slot.startUtcIso}
-                      type="button"
-                      onClick={() => setSelected(slot.startUtcIso)}
-                      className={`${css.slot} ${selected === slot.startUtcIso ? css.slotSelected : ''}`}
-                    >
-                      {slot.timeLabel}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            ))}
-          </div>
-        )}
-        {selected ? (
-          <div className={css.confirmBar}>
-            <div className={css.confirmSummary}>
-              {fmtDate(selected)} · {fmtHour(selected)} hrs
+
+    // PR 7: already_booked con acciones reschedule / cancel.
+    if (data.state === 'already_booked') {
+      const b = data.booking || {};
+      if (mode === 'reschedule') {
+        return (
+          <>
+            <section className={css.stateCard} style={{ marginBottom: 20 }}>
+              <h2 className={css.stateTitle}>Cambiar horario</h2>
+              <p>Elige un nuevo horario; cancelamos el actual y creamos el nuevo automáticamente.</p>
+              <button
+                type="button"
+                onClick={() => { setMode(null); setSelected(null); }}
+                style={{ marginTop: 10, padding: '6px 12px', background: 'transparent', border: '1px solid #92400e', color: '#78350f', borderRadius: 6, cursor: 'pointer', fontSize: 13 }}
+              >
+                Cancelar cambio
+              </button>
+            </section>
+            {renderSlotPicker(data.days, data.durationMinutes, data.windowDays, b.timezone, 'Confirmar nuevo horario')}
+          </>
+        );
+      }
+      return (
+        <section className={css.confirmedCard}>
+          <h2 className={css.confirmedTitle}>Tu videollamada</h2>
+          <p className={css.confirmedWhen}>
+            <strong>{fmtDate(b.scheduledAtUtc)}</strong>
+            <br />
+            {fmtHour(b.scheduledAtUtc)} hrs ({b.timezone || 'America/Mexico_City'}) · {b.durationMinutes || 30} min
+            {b.consultantName ? <><br />con <strong>{b.consultantName}</strong></> : null}
+          </p>
+          {b.meetingUrl ? (
+            <div style={{ margin: '14px 0' }}>
+              <a href={b.meetingUrl} target="_blank" rel="noopener noreferrer" className={css.confirmBtn} style={{ display: 'inline-block' }}>
+                Entrar a la videollamada
+              </a>
+              <p style={{ margin: '8px 0 0', fontSize: 12 }}>O copia: <code style={{ wordBreak: 'break-all' }}>{b.meetingUrl}</code></p>
             </div>
+          ) : null}
+          <div style={{ marginTop: 16, display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button
               type="button"
-              className={css.confirmBtn}
-              onClick={bookSlot}
-              disabled={booking}
+              onClick={() => { setMode('reschedule'); setSelected(null); }}
+              style={{ padding: '10px 18px', background: '#fff', border: '1px solid #065f46', color: '#065f46', borderRadius: 6, cursor: 'pointer', fontSize: 14, fontWeight: 600 }}
             >
-              {booking ? 'Agendando…' : 'Confirmar videollamada'}
+              Elegir otro horario
+            </button>
+            <button
+              type="button"
+              onClick={cancelBooking}
+              disabled={cancelling}
+              style={{ padding: '10px 18px', background: '#fff', border: '1px solid #b91c1c', color: '#b91c1c', borderRadius: 6, cursor: cancelling ? 'wait' : 'pointer', fontSize: 14, fontWeight: 600 }}
+            >
+              {cancelling ? 'Cancelando…' : 'Cancelar cita'}
             </button>
           </div>
-        ) : null}
-      </>
-    );
-  }, [loading, error, confirmed, data, selected, booking]);
+        </section>
+      );
+    }
+
+    if (data.state !== 'ready') return <p className={css.hint}>Estado desconocido ({data.state}).</p>;
+    return renderSlotPicker(data.days, data.durationMinutes, data.windowDays, data.timezone, 'Confirmar videollamada');
+  }, [loading, error, confirmed, cancelled, data, selected, booking, mode, cancelling]);
 
   return (
     <Page title="Agendar videollamada · Xololo" scrollingDisabled={scrollingDisabled}>

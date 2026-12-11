@@ -796,12 +796,23 @@ router.put(
 
 // XOLOLO 2026-12-11 — PR 6: scheduler público (sin auth; gated por token
 // del ticket). El prospecto llega aquí desde el link del ack email.
+// PR 7: suma reschedule + cancel sobre el mismo token.
 const publicScheduler = require('./api/public-scheduler');
 router.get('/public/scheduler/:token', publicScheduler.getSchedulerContext);
 router.post(
   '/public/scheduler/:token/book',
   bodyParser.json(),
   publicScheduler.book
+);
+router.post(
+  '/public/scheduler/:token/reschedule',
+  bodyParser.json(),
+  publicScheduler.reschedule
+);
+router.post(
+  '/public/scheduler/:token/cancel',
+  bodyParser.json(),
+  publicScheduler.cancel
 );
 
 // XOLOLO Track #27 Fase 2+3: cola de sellers con dinero retenido +

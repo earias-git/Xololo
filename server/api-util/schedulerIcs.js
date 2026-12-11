@@ -59,6 +59,8 @@ const foldLine = line => {
  * @param {Object} opts.organizer          { name, email }
  * @param {Array<{name, email}>} opts.attendees
  * @param {String} [opts.method]           REQUEST | CANCEL (default REQUEST)
+ * @param {Number} [opts.sequence]         0 para la primera versión; ++ por update/cancel
+ * @param {String} [opts.status]           CONFIRMED | CANCELLED (default CONFIRMED)
  */
 const buildIcs = ({
   uid,
@@ -70,6 +72,8 @@ const buildIcs = ({
   organizer,
   attendees = [],
   method = 'REQUEST',
+  sequence = 0,
+  status = 'CONFIRMED',
 }) => {
   const uidFinal = uid || crypto.randomBytes(12).toString('hex') + '@xololo.mx';
   const now = formatUtcForIcs(new Date().toISOString());
@@ -104,8 +108,8 @@ const buildIcs = ({
       )}:mailto:${a.email}`
     );
   }
-  lines.push('STATUS:CONFIRMED');
-  lines.push('SEQUENCE:0');
+  lines.push(`STATUS:${status}`);
+  lines.push(`SEQUENCE:${Math.max(0, Number(sequence) || 0)}`);
   lines.push('END:VEVENT');
   lines.push('END:VCALENDAR');
   return lines.map(foldLine).join('\r\n') + '\r\n';

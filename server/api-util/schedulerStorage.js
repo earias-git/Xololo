@@ -36,8 +36,10 @@
 //     prospect: { name, email, phone },
 //     scheduledAtUtc: '2026-12-15T21:00:00.000Z',
 //     durationMinutes, timezone,
+//     meetingUrl,                     // Jitsi auto-link, mismo por booking
+//     sequence,                       // incrementa en cada update (RFC 5545)
 //     status: 'confirmed' | 'cancelled',
-//     createdAt,
+//     createdAt, updatedAt?,
 //   }
 
 const crypto = require('crypto');
@@ -182,12 +184,21 @@ const keyBookingByConsultant = (uid, utcIso) =>
 
 const genBookingId = () => 'bk_' + crypto.randomBytes(10).toString('base64url');
 
+// XOLOLO 2026-12-11 — PR 7: cada booking lleva su propio room Jitsi.
+// No requiere cuenta ni OAuth — jit.si crea la sala on-demand y permite
+// hasta ~50 participantes en free. El id del booking garantiza que no
+// colisione con otro.
+const JITSI_HOST = (process.env.JITSI_HOST || 'meet.jit.si').replace(/^https?:\/\//, '');
+const buildMeetingUrl = bookingId => `https://${JITSI_HOST}/xololo-${bookingId}`;
+
 const createBooking = async booking => {
   const id = booking.id || genBookingId();
   const now = new Date().toISOString();
   const record = {
     ...booking,
     id,
+    meetingUrl: booking.meetingUrl || buildMeetingUrl(id),
+    sequence: Number.isFinite(booking.sequence) ? booking.sequence : 0,
     status: booking.status || 'confirmed',
     createdAt: booking.createdAt || now,
   };
@@ -197,6 +208,77 @@ const createBooking = async booking => {
     record
   );
   return record;
+};
+
+// XOLOLO 2026-12-11 — PR 7: update de un booking existente (reschedule).
+// Mueve el booking a otro slot: borra el alias viejo por consultor+time,
+// crea el nuevo, y guarda el record por id con sequence++.
+const updateBooking = async (bookingId, patch) => {
+  const existing = await getObjectJson(keyBookingById(bookingId));
+  if (!existing) throw new Error('booking_not_found');
+  const now = new Date().toISOString();
+  const nextSequence = (existing.sequence || 0) + 1;
+  const merged = {
+    ...existing,
+    ...patch,
+    id: existing.id,
+    meetingUrl: existing.meetingUrl || patch.meetingUrl || buildMeetingUrl(existing.id),
+    sequence: nextSequence,
+    updatedAt: now,
+  };
+  await putObject(keyBookingById(merged.id), merged);
+  // Si cambió el slot, mueve el alias por consultor.
+  if (
+    patch.scheduledAtUtc &&
+    patch.scheduledAtUtc !== existing.scheduledAtUtc &&
+    existing.status !== 'cancelled'
+  ) {
+    try {
+      await deleteObject(
+        keyBookingByConsultant(existing.consultantUserId, existing.scheduledAtUtc)
+      );
+    } catch (_) {
+      // no existía; ok
+    }
+    await putObject(
+      keyBookingByConsultant(merged.consultantUserId, merged.scheduledAtUtc),
+      merged
+    );
+  } else if (existing.status !== 'cancelled') {
+    // Actualiza el alias en el mismo slot (p.e. duration o status change).
+    await putObject(
+      keyBookingByConsultant(merged.consultantUserId, merged.scheduledAtUtc),
+      merged
+    );
+  }
+  return merged;
+};
+
+// XOLOLO 2026-12-11 — PR 7: cancela y libera el slot. Guarda el record
+// con status='cancelled' pero borra el alias por consultor para que
+// generateFreeSlots lo trate como libre de nuevo.
+const cancelBooking = async bookingId => {
+  const existing = await getObjectJson(keyBookingById(bookingId));
+  if (!existing) throw new Error('booking_not_found');
+  if (existing.status === 'cancelled') return existing;
+  const now = new Date().toISOString();
+  const nextSequence = (existing.sequence || 0) + 1;
+  const cancelled = {
+    ...existing,
+    status: 'cancelled',
+    sequence: nextSequence,
+    cancelledAt: now,
+    updatedAt: now,
+  };
+  await putObject(keyBookingById(cancelled.id), cancelled);
+  try {
+    await deleteObject(
+      keyBookingByConsultant(existing.consultantUserId, existing.scheduledAtUtc)
+    );
+  } catch (_) {
+    // no existía; ok
+  }
+  return cancelled;
 };
 
 const getBookingById = async id => getObjectJson(keyBookingById(id));
@@ -229,7 +311,10 @@ module.exports = {
   putAvailability,
   hasAnyAvailability,
   createBooking,
+  updateBooking,
+  cancelBooking,
   getBookingById,
   hasBookingAt,
   listBookingsByConsultantInRange,
+  buildMeetingUrl,
 };
