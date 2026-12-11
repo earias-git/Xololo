@@ -35,6 +35,7 @@ const {
 } = require('../api-util/consultantsStorage');
 const { buildAssignedTo } = require('../api-util/contactAssignment');
 const { sendProspectOutreach } = require('../api-util/opsConsultorEmail');
+const { getSellerActivity } = require('../api-util/sellerActivityStats');
 
 // ---------------------------------------------------------------------
 // Helpers
@@ -444,6 +445,70 @@ const addNote = async (req, res) => {
 };
 
 // ---------------------------------------------------------------------
+// GET /api/ops/consultor/sellers-activity (PR 13)
+// ---------------------------------------------------------------------
+//
+// Devuelve la actividad de todos los sellers convertidos del consultor.
+// Shape: { items: [{ sellerUserId, ticket: {id, folio, requester}, activity }] }
+// Donde activity = { activeListings, ordersTotal, ordersMTD,
+//                    gmvLifetimeCents, gmvMTDCents, lastSaleAt }
+
+const listSellersActivity = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const tickets = await listTicketsByConsultantUserId(consultant.userId);
+    const converted = tickets.filter(t => t.convertedToSellerId);
+    if (!converted.length) return res.json({ ok: true, items: [], totals: null });
+
+    const items = await Promise.all(
+      converted.map(async ticket => {
+        const sellerUserId = ticket.convertedToSellerId;
+        const activity = await getSellerActivity(sellerUserId).catch(() => null);
+        return {
+          sellerUserId,
+          ticket: {
+            id: ticket.id,
+            folio: (ticket.id || '').slice(0, 8).toUpperCase(),
+            requester: ticket.requester || null,
+            convertedAt: ticket.convertedAt || null,
+            createdAt: ticket.createdAt || null,
+          },
+          activity: activity || null,
+        };
+      })
+    );
+
+    // Totales
+    const totals = items.reduce(
+      (acc, it) => {
+        const a = it.activity;
+        if (!a) return acc;
+        acc.activeListings += a.activeListings || 0;
+        acc.ordersTotal += a.ordersTotal || 0;
+        acc.ordersMTD += a.ordersMTD || 0;
+        acc.gmvLifetimeCents += a.gmvLifetimeCents || 0;
+        acc.gmvMTDCents += a.gmvMTDCents || 0;
+        return acc;
+      },
+      {
+        activeListings: 0,
+        ordersTotal: 0,
+        ordersMTD: 0,
+        gmvLifetimeCents: 0,
+        gmvMTDCents: 0,
+      }
+    );
+
+    return res.json({ ok: true, items, totals });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.listSellersActivity]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// ---------------------------------------------------------------------
 // POST /api/ops/consultor/prospects/:id/link-user
 // ---------------------------------------------------------------------
 
@@ -480,4 +545,5 @@ module.exports = {
   getWaLink,
   addNote,
   linkUser,
+  listSellersActivity,
 };

@@ -44,6 +44,8 @@ const timeAgo = iso => {
 const UserDrawer = ({ userId, onClose, onReload }) => {
   const [state, setState] = useState({ loading: true, data: null, error: null });
   const [tab, setTab] = useState('summary');
+  // XOLOLO 2026-12-11 — PR B: captado-por (CRM capture bidireccional).
+  const [capture, setCapture] = useState(null);
 
   const load = useCallback(() => {
     setState({ loading: true, data: null, error: null });
@@ -60,6 +62,15 @@ const UserDrawer = ({ userId, onClose, onReload }) => {
   }, [userId]);
 
   useEffect(load, [load]);
+
+  // PR B: fetch CRM capture info (si este user fue capturado por un consultor).
+  useEffect(() => {
+    if (!userId) return;
+    setCapture(null);
+    api(`/api/admin/users/${userId}/crm-capture`).then(r => {
+      if (r.ok && r.data?.captured) setCapture(r.data);
+    });
+  }, [userId]);
 
   useEffect(() => {
     const onKey = e => {
@@ -93,6 +104,28 @@ const UserDrawer = ({ userId, onClose, onReload }) => {
                 {summary.stripeConnected ? (
                   <span className={`${css.badge} ${css.stripeOn}`}>Stripe conectado</span>
                 ) : null}
+              </div>
+            ) : null}
+            {capture && capture.tickets?.length ? (
+              <div
+                style={{
+                  marginTop: 8,
+                  padding: '6px 10px',
+                  background: '#f0fdf4',
+                  border: '1px solid #a7f3d0',
+                  borderRadius: 6,
+                  fontSize: 12,
+                  color: '#065f46',
+                }}
+              >
+                <strong>Captado por:</strong>{' '}
+                {capture.tickets[0].consultant?.name || capture.tickets[0].consultant?.email || 'consultor sin nombre'}
+                <span style={{ color: '#6b7280', marginLeft: 6 }}>
+                  · folio {capture.tickets[0].folio}
+                  {capture.tickets[0].convertedAt
+                    ? ` · ${new Date(capture.tickets[0].convertedAt).toLocaleDateString('es-MX')}`
+                    : ''}
+                </span>
               </div>
             ) : null}
           </div>

@@ -825,6 +825,182 @@ const PerfilTab = ({ consultant, reload }) => {
 };
 
 // ---------------------------------------------------------------------
+// Sellers activity tab (PR 13)
+// ---------------------------------------------------------------------
+
+const fmtMoney = cents => {
+  if (!Number.isFinite(cents)) return '—';
+  const pesos = cents / 100;
+  return pesos.toLocaleString('es-MX', {
+    style: 'currency',
+    currency: 'MXN',
+    maximumFractionDigits: 0,
+  });
+};
+
+const daysSince = iso => {
+  if (!iso) return null;
+  const ms = Date.now() - new Date(iso).getTime();
+  return Math.floor(ms / 86400000);
+};
+
+const SellersActivityTab = ({ sellerTickets }) => {
+  const [state, setState] = useState({ loading: true, items: [], totals: null, error: null });
+
+  useEffect(() => {
+    if (!sellerTickets.length) {
+      setState({ loading: false, items: [], totals: null, error: null });
+      return;
+    }
+    setState(s => ({ ...s, loading: true }));
+    api('/api/ops/consultor/sellers-activity').then(r => {
+      if (!r.ok) {
+        setState({ loading: false, items: [], totals: null, error: r.data?.error || 'load_failed' });
+        return;
+      }
+      setState({
+        loading: false,
+        items: r.data.items || [],
+        totals: r.data.totals || null,
+        error: null,
+      });
+    });
+  }, [sellerTickets.length]);
+
+  if (!sellerTickets.length) {
+    return (
+      <p style={{ color: '#9ca3af' }}>
+        Aún no tienes prospectos convertidos en sellers Xololo. Cuando un prospecto se registra con
+        el mismo email con que lo captaste, aparecerá aquí.
+      </p>
+    );
+  }
+
+  if (state.loading) {
+    return <p style={{ color: '#6b7280' }}>Cargando actividad…</p>;
+  }
+
+  if (state.error) {
+    return <p style={{ color: '#991b1b' }}>Error: {state.error}</p>;
+  }
+
+  const totals = state.totals || {};
+
+  return (
+    <div>
+      {/* Totales agregados */}
+      <div
+        style={{
+          display: 'grid',
+          gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))',
+          gap: 10,
+          marginBottom: 20,
+        }}
+      >
+        <div style={{ padding: 10, background: '#f3f4f6', borderRadius: 8 }}>
+          <div style={{ fontSize: 11, color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            Mis sellers
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#111827' }}>{state.items.length}</div>
+        </div>
+        <div style={{ padding: 10, background: '#f3f4f6', borderRadius: 8 }}>
+          <div style={{ fontSize: 11, color: '#6b7280', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            Listings activos
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#111827' }}>{totals.activeListings || 0}</div>
+        </div>
+        <div style={{ padding: 10, background: '#f0fdf4', borderRadius: 8 }}>
+          <div style={{ fontSize: 11, color: '#047857', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            Ventas (lifetime)
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#047857' }}>{totals.ordersTotal || 0}</div>
+          <div style={{ fontSize: 11, color: '#6b7280' }}>
+            GMV {fmtMoney(totals.gmvLifetimeCents || 0)}
+          </div>
+        </div>
+        <div style={{ padding: 10, background: '#eff6ff', borderRadius: 8 }}>
+          <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4 }}>
+            Mes en curso
+          </div>
+          <div style={{ fontSize: 22, fontWeight: 700, color: '#1d4ed8' }}>{totals.ordersMTD || 0}</div>
+          <div style={{ fontSize: 11, color: '#6b7280' }}>
+            GMV {fmtMoney(totals.gmvMTDCents || 0)}
+          </div>
+        </div>
+      </div>
+
+      {/* Lista por seller */}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {state.items.map(it => {
+          const a = it.activity || {};
+          const daysIdle = daysSince(a.lastSaleAt);
+          const stale = daysIdle != null && daysIdle > 30;
+          return (
+            <div
+              key={it.sellerUserId}
+              style={{
+                padding: 12,
+                background: '#fff',
+                border: '1px solid #e5e7eb',
+                borderRadius: 8,
+                display: 'grid',
+                gridTemplateColumns: 'minmax(0, 1fr) auto',
+                gap: 12,
+                alignItems: 'start',
+              }}
+            >
+              <div style={{ minWidth: 0 }}>
+                <div style={{ display: 'flex', gap: 8, alignItems: 'baseline', flexWrap: 'wrap' }}>
+                  <strong>{it.ticket?.requester?.name || '—'}</strong>
+                  {it.ticket?.requester?.businessName ? (
+                    <span style={{ fontSize: 12, color: '#6b7280' }}>· {it.ticket.requester.businessName}</span>
+                  ) : null}
+                </div>
+                <div style={{ fontSize: 11, color: '#9ca3af', marginTop: 2 }}>
+                  Folio {it.ticket?.folio} · Convertido {it.ticket?.convertedAt ? new Date(it.ticket.convertedAt).toLocaleDateString('es-MX') : '—'}
+                </div>
+                <div style={{ fontSize: 12, color: '#374151', marginTop: 6, display: 'flex', gap: 12, flexWrap: 'wrap' }}>
+                  <span>{a.activeListings || 0} listings</span>
+                  <span>{a.ordersTotal || 0} ventas · {fmtMoney(a.gmvLifetimeCents || 0)}</span>
+                  <span style={{ color: '#1d4ed8' }}>
+                    MTD: {a.ordersMTD || 0} · {fmtMoney(a.gmvMTDCents || 0)}
+                  </span>
+                </div>
+                <div style={{ fontSize: 11, color: '#6b7280', marginTop: 4 }}>
+                  {a.lastSaleAt ? (
+                    <>
+                      Última venta: {new Date(a.lastSaleAt).toLocaleDateString('es-MX')}
+                      {daysIdle != null && ` (hace ${daysIdle}d)`}
+                    </>
+                  ) : (
+                    'Sin ventas aún'
+                  )}
+                </div>
+              </div>
+              <div style={{ textAlign: 'right' }}>
+                {stale ? (
+                  <span style={{ padding: '2px 8px', background: '#fef3c7', color: '#92400e', fontSize: 11, borderRadius: 999, fontWeight: 600 }}>
+                    Dormido {daysIdle}d
+                  </span>
+                ) : (a.ordersMTD || 0) > 0 ? (
+                  <span style={{ padding: '2px 8px', background: '#ecfdf5', color: '#047857', fontSize: 11, borderRadius: 999, fontWeight: 600 }}>
+                    Activo
+                  </span>
+                ) : (
+                  <span style={{ padding: '2px 8px', background: '#f3f4f6', color: '#6b7280', fontSize: 11, borderRadius: 999 }}>
+                    Nuevo
+                  </span>
+                )}
+              </div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+};
+
+// ---------------------------------------------------------------------
 // Root
 // ---------------------------------------------------------------------
 
@@ -979,26 +1155,7 @@ const ConsultorView = ({ onBack }) => {
           reload={load}
         />
       ) : tab === 'sellers' ? (
-        <div>
-          {!sellerTickets.length ? (
-            <p style={{ color: '#9ca3af' }}>
-              Aún no tienes prospectos convertidos en sellers Xololo. Cuando un prospecto se registra como vendedor con el mismo email con que lo captaste, aparecerá aquí.
-              <br />
-              <span style={{ fontSize: 12 }}>(El auto-link llega en el siguiente PR; por ahora un admin lo marca manual.)</span>
-            </p>
-          ) : (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {sellerTickets.map(t => (
-                <div key={t.id} style={{ padding: 10, background: '#fff', border: '1px solid #e5e7eb', borderRadius: 8 }}>
-                  <strong>{t.requester?.name || '-'}</strong>
-                  <div style={{ fontSize: 12, color: '#6b7280' }}>
-                    Convertido a seller userId <code>{t.convertedToSellerId}</code>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+        <SellersActivityTab sellerTickets={sellerTickets} />
       ) : (
         <PerfilTab consultant={state.consultant} reload={load} />
       )}

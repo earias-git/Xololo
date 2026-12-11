@@ -857,6 +857,21 @@ router.post(
   adminContact.linkUser
 );
 
+// XOLOLO 2026-12-11 — PR B: captado-por en OPS Users 360.
+const adminCrmCapture = require('./api/admin-crm-capture');
+router.get(
+  '/admin/users/:id/crm-capture',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminCrmCapture.getCrmCapture
+);
+
+// XOLOLO 2026-12-11 — PR 13: actividad de sellers del consultor.
+router.get(
+  '/ops/consultor/sellers-activity',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.listSellersActivity
+);
+
 // XOLOLO 2026-12-11 — PR 9: claim-me — autenticado via Sharetribe SDK.
 // El client lo llama después de cargar currentUser para auto-linkear
 // prospects con el mismo email verificado.
