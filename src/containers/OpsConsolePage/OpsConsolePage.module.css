@@ -302,6 +302,31 @@
   margin-top: 40px;
 }
 
+/* XOLOLO 2026-12-14 — card full-width para vistas que son dashboards
+   (ContactView, ConsultorView). Se adapta al viewport con gutter
+   de 16–40px según ancho. */
+.cardFull {
+  width: 100%;
+  max-width: 1280px;
+  margin: 24px auto;
+  background: #ffffff;
+  border-radius: 12px;
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
+  padding: 28px 32px;
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  box-sizing: border-box;
+}
+
+@media (max-width: 700px) {
+  .cardFull {
+    padding: 18px 16px;
+    margin: 16px auto;
+    border-radius: 10px;
+  }
+}
+
 .enrollSection {
   display: flex;
   flex-direction: column;

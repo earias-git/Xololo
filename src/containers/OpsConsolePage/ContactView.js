@@ -938,20 +938,10 @@ const ConsultantsTab = () => {
                 />
               </label>
 
-              <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
-                Link de Calendly (opcional)
-                <input
-                  type="url"
-                  value={editing.calendlyUrl || ''}
-                  onChange={e => setEditing({ ...editing, calendlyUrl: e.target.value.trim() })}
-                  placeholder="https://calendly.com/tu-usuario/llamada-xololo"
-                  style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
-                />
-                <span style={{ display: 'block', fontSize: 11, color: '#6b7280', marginTop: 4 }}>
-                  Calendly free alcanza (1 tipo de evento). Si lo pones, los prospectos de seller que
-                  pidan videollamada reciben este link en su acuse.
-                </span>
-              </label>
+              {/* XOLOLO 2026-12-14: Calendly removido del UI. El canal de
+                 agenda es el scheduler Xololo propio (ver botón "Horarios"
+                 en la lista). El campo sigue en el schema para compat con
+                 consultores antiguos. */}
 
               <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
                 <legend style={{ fontSize: 12, color: '#6b7280' }}>Estados que atiende</legend>
@@ -1065,7 +1055,7 @@ const ContactView = ({ onBack }) => {
   const [tab, setTab] = useState('tickets');
 
   return (
-    <div className={css.card}>
+    <div className={css.cardFull}>
       <button type="button" className={css.backBtn} onClick={onBack}>
         ← Volver
       </button>

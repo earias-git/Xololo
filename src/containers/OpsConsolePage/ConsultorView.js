@@ -767,13 +767,12 @@ const ProspectsTab = ({ consultant, tickets, staleThresholdDays, reload }) => {
 
 const PerfilTab = ({ consultant, reload }) => {
   const [promo, setPromo] = useState(consultant?.promoVideoUrl || '');
-  const [calendly, setCalendly] = useState(consultant?.calendlyUrl || '');
   const [saving, setSaving] = useState(false);
   const save = async () => {
     setSaving(true);
     const r = await api('/api/ops/consultor/me', {
       method: 'PUT',
-      body: { promoVideoUrl: promo, calendlyUrl: calendly },
+      body: { promoVideoUrl: promo },
     });
     setSaving(false);
     if (!r.ok) {
@@ -818,20 +817,12 @@ const PerfilTab = ({ consultant, reload }) => {
         Se usa como default al mandar outreach. Puedes sobreescribirlo por envío.
       </span>
 
-      <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Calendly (opcional, fallback)</h3>
-      <label style={{ fontSize: 12, color: '#6b7280', display: 'block' }}>
-        URL
-        <input
-          type="url"
-          value={calendly}
-          onChange={e => setCalendly(e.target.value.trim())}
-          placeholder="https://calendly.com/..."
-          style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
-        />
-      </label>
-      <span style={{ fontSize: 11, color: '#6b7280' }}>
-        El scheduler Xololo es el canal principal. Calendly queda solo como snapshot en el ticket.
-      </span>
+      <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Horarios de videollamada</h3>
+      <p style={{ fontSize: 13, color: '#374151', margin: 0, lineHeight: 1.5 }}>
+        Tu agenda la manejas con el <strong>scheduler Xololo</strong> propio (los prospectos de seller eligen un slot y reciben link de Jitsi Meet + invite calendario).
+        <br />
+        Pide a un admin que te configure tus horarios desde <code>/ops/contact → Consultores → Horarios</code> si aún no están.
+      </p>
 
       <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
         <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>
@@ -1060,11 +1051,11 @@ const ConsultorView = ({ onBack }) => {
     load();
   }, [load]);
 
-  if (state.loading) return <div className={css.card}><p>Cargando…</p></div>;
+  if (state.loading) return <div className={css.cardFull}><p>Cargando…</p></div>;
 
   if (state.error === 'consultant_not_found') {
     return (
-      <div className={css.card}>
+      <div className={css.cardFull}>
         <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
         <h1 className={css.title}>Mi dashboard de consultor</h1>
         <p className={css.subtitle} style={{ color: '#991b1b' }}>
@@ -1076,7 +1067,7 @@ const ConsultorView = ({ onBack }) => {
 
   if (state.error) {
     return (
-      <div className={css.card}>
+      <div className={css.cardFull}>
         <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
         <p style={{ color: '#991b1b' }}>Error: {state.error}</p>
       </div>
@@ -1105,7 +1096,7 @@ const ConsultorView = ({ onBack }) => {
   );
 
   return (
-    <div className={css.card}>
+    <div className={css.cardFull}>
       <button type="button" className={css.backBtn} onClick={onBack}>← Volver</button>
       <h1 className={css.title}>Mi dashboard · {state.consultant?.displayName || state.consultant?.email}</h1>
       <p className={css.subtitle}>
