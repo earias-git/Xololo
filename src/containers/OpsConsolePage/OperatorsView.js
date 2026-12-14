@@ -267,12 +267,58 @@ const CreateOperatorModal = ({ roles, onClose, onCreated }) => {
 // ============================================================
 // Modal: acciones (setPassword / suspend / reinstate)
 // ============================================================
+// XOLOLO 2026-12-14: generador de passwords fuertes. 16 caracteres,
+// mezcla lower+upper+dígitos+símbolos seguros (sin ambigüedad visual
+// como I/l/1 o O/0). Usa crypto.getRandomValues para rand criptográfico.
+const generateStrongPassword = (length = 16) => {
+  const lower = 'abcdefghjkmnpqrstuvwxyz';
+  const upper = 'ABCDEFGHJKMNPQRSTUVWXYZ';
+  const digits = '23456789';
+  const symbols = '!@#$%*?_-';
+  const all = lower + upper + digits + symbols;
+  const pick = chars => {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    return chars[buf[0] % chars.length];
+  };
+  // Garantiza al menos 1 de cada tipo + fill con random.
+  const required = [pick(lower), pick(upper), pick(digits), pick(symbols)];
+  const rest = Array.from({ length: length - required.length }, () => pick(all));
+  const arr = [...required, ...rest];
+  // Fisher–Yates shuffle con rand criptográfico.
+  for (let i = arr.length - 1; i > 0; i--) {
+    const buf = new Uint32Array(1);
+    window.crypto.getRandomValues(buf);
+    const j = buf[0] % (i + 1);
+    [arr[i], arr[j]] = [arr[j], arr[i]];
+  }
+  return arr.join('');
+};
+
 const ActionModal = ({ target, onClose, onDone }) => {
   const { op, action } = target;
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
+  const [savedPassword, setSavedPassword] = useState(null); // tras éxito
+  const [copied, setCopied] = useState(false);
   const [reason, setReason] = useState('');
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState(null);
+
+  const copyToClipboard = async text => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+      setTimeout(() => setCopied(false), 2000);
+    } catch (_) {
+      // Fallback: selecciona el input para que el admin copie manual.
+      const el = document.getElementById('xlo-pwd-reveal');
+      if (el) {
+        el.focus();
+        el.select();
+      }
+    }
+  };
 
   const handleSubmit = async e => {
     e.preventDefault();
@@ -302,6 +348,13 @@ const ActionModal = ({ target, onClose, onDone }) => {
       setError(r?.data?.error || 'error');
       return;
     }
+    // XOLOLO 2026-12-14: al guardar password, en vez de cerrar inmediatamente
+    // mostramos la password en claro para que el admin la comparta. El modal
+    // se cierra cuando el admin presiona "Listo".
+    if (action === 'setPassword') {
+      setSavedPassword(password);
+      return;
+    }
     onDone();
   };
 
@@ -312,23 +365,106 @@ const ActionModal = ({ target, onClose, onDone }) => {
       ? `Suspender a ${op.name}`
       : `Reactivar a ${op.name}`;
 
+  // XOLOLO 2026-12-14: pantalla post-guardado cuando acabamos de setear
+  // una password. Mostramos la password en claro con botón copiar para
+  // que el admin la comparta con la persona. Se muestra UNA sola vez
+  // (ya está hasheada en R2, no se puede recuperar después).
+  if (savedPassword) {
+    return (
+      <div className={css.modalBackdrop} onClick={onClose}>
+        <div className={css.modal} onClick={e => e.stopPropagation()}>
+          <h2 className={css.modalTitle}>Password asignada</h2>
+          <p className={css.helperText} style={{ marginBottom: 14 }}>
+            Cópiala y compártela con <strong>{op.name}</strong> por un canal seguro
+            (WhatsApp personal, iMessage, 1Password compartido).
+            <br />
+            <strong>No se volverá a mostrar</strong> — ya se guardó encriptada.
+          </p>
+          <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', marginBottom: 10 }}>
+            <input
+              id="xlo-pwd-reveal"
+              type="text"
+              readOnly
+              value={savedPassword}
+              className={css.input}
+              style={{
+                fontFamily: 'ui-monospace, Menlo, Monaco, monospace',
+                fontSize: 15,
+                background: '#f3f4f6',
+                flex: 1,
+              }}
+              onFocus={e => e.target.select()}
+            />
+            <button
+              type="button"
+              onClick={() => copyToClipboard(savedPassword)}
+              className={css.secondaryBtn}
+              style={{ whiteSpace: 'nowrap' }}
+            >
+              {copied ? '✓ Copiada' : 'Copiar'}
+            </button>
+          </div>
+          <div className={css.modalActions}>
+            <button type="button" className={css.primaryBtn} onClick={onDone}>
+              Listo
+            </button>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
   return (
     <div className={css.modalBackdrop} onClick={onClose}>
       <form className={css.modal} onClick={e => e.stopPropagation()} onSubmit={handleSubmit}>
         <h2 className={css.modalTitle}>{title}</h2>
 
         {action === 'setPassword' ? (
-          <label className={css.label}>
-            Nueva contraseña (mínimo 12 caracteres)
-            <input
-              type="password"
-              autoFocus
-              required
-              value={password}
-              onChange={e => setPassword(e.target.value)}
-              className={css.input}
-            />
-          </label>
+          <>
+            <label className={css.label}>
+              Nueva contraseña (mínimo 12 caracteres)
+              <div style={{ display: 'flex', gap: 8, alignItems: 'stretch', marginTop: 6 }}>
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  autoFocus
+                  required
+                  value={password}
+                  onChange={e => setPassword(e.target.value)}
+                  className={css.input}
+                  style={{
+                    flex: 1,
+                    fontFamily: showPassword
+                      ? 'ui-monospace, Menlo, Monaco, monospace'
+                      : undefined,
+                  }}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword(v => !v)}
+                  className={css.secondaryBtn}
+                  title={showPassword ? 'Ocultar' : 'Mostrar'}
+                  style={{ padding: '0 14px' }}
+                >
+                  {showPassword ? '🙈' : '👁️'}
+                </button>
+              </div>
+            </label>
+            <div style={{ display: 'flex', gap: 8, marginTop: 10, alignItems: 'center' }}>
+              <button
+                type="button"
+                className={css.secondaryBtn}
+                onClick={() => {
+                  setPassword(generateStrongPassword(16));
+                  setShowPassword(true);
+                }}
+              >
+                🎲 Generar password fuerte
+              </button>
+              <span className={css.helperText} style={{ fontSize: 11 }}>
+                16 caracteres, cripto-aleatorio
+              </span>
+            </div>
+          </>
         ) : null}
 
         {action === 'suspend' ? (
