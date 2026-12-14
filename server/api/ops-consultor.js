@@ -37,6 +37,10 @@ const { ROLES } = require('../api-util/operatorRoles');
 const { buildAssignedTo } = require('../api-util/contactAssignment');
 const { sendProspectOutreach } = require('../api-util/opsConsultorEmail');
 const { getSellerActivity } = require('../api-util/sellerActivityStats');
+const {
+  getAvailability,
+  putAvailability,
+} = require('../api-util/schedulerStorage');
 
 // ---------------------------------------------------------------------
 // Helpers
@@ -558,6 +562,35 @@ const linkUser = async (req, res) => {
   }
 };
 
+// XOLOLO 2026-12-14 — availability del consultor loggeado (self-service).
+// Reusa schedulerStorage pero con consultant.userId tomado del operator
+// autenticado, no de :userId en la URL (eso es admin flow).
+const getMyAvailability = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const existing = await getAvailability(consultant.userId);
+    return res.json({ ok: true, availability: existing || null });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.getMyAvailability]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+const putMyAvailability = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const saved = await putAvailability(consultant.userId, req.body || {});
+    return res.json({ ok: true, availability: saved });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.putMyAvailability]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
@@ -569,4 +602,6 @@ module.exports = {
   addNote,
   linkUser,
   listSellersActivity,
+  getMyAvailability,
+  putMyAvailability,
 };

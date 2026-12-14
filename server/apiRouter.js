@@ -872,6 +872,19 @@ router.get(
   opsConsultor.listSellersActivity
 );
 
+// XOLOLO 2026-12-14 — availability self-service del consultor.
+router.get(
+  '/ops/consultor/me/availability',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.getMyAvailability
+);
+router.put(
+  '/ops/consultor/me/availability',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.putMyAvailability
+);
+
 // XOLOLO 2026-12-11 — PR 9: claim-me — autenticado via Sharetribe SDK.
 // El client lo llama después de cargar currentUser para auto-linkear
 // prospects con el mismo email verificado.

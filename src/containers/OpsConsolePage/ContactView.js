@@ -560,21 +560,25 @@ const emptyAvailability = () => ({
   weeklySlots: { sun: [], mon: [], tue: [], wed: [], thu: [], fri: [], sat: [] },
 });
 
-const AvailabilityEditor = ({ userId, onClose }) => {
+// XOLOLO 2026-12-14: AvailabilityEditor acepta apiBasePath para que
+// tanto el admin (/api/admin/consultants/:userId) como el consultor
+// (/api/ops/consultor/me) puedan editar horarios. Si viene userId pero
+// no apiBasePath, usa el admin flow por compat.
+export const AvailabilityEditor = ({ userId, apiBasePath, onClose }) => {
+  const path = apiBasePath || `/api/admin/consultants/${userId}`;
   const [loading, setLoading] = useState(true);
   const [avail, setAvail] = useState(emptyAvailability());
   const [saving, setSaving] = useState(false);
 
   useEffect(() => {
-    if (!userId) return;
     setLoading(true);
-    api(`/api/admin/consultants/${userId}/availability`).then(r => {
+    api(`${path}/availability`).then(r => {
       if (r.ok && r.data?.availability) {
         setAvail({ ...emptyAvailability(), ...r.data.availability });
       }
       setLoading(false);
     });
-  }, [userId]);
+  }, [path]);
 
   const addRange = day => {
     setAvail(prev => ({
@@ -606,7 +610,7 @@ const AvailabilityEditor = ({ userId, onClose }) => {
 
   const save = async () => {
     setSaving(true);
-    const r = await api(`/api/admin/consultants/${userId}/availability`, {
+    const r = await api(`${path}/availability`, {
       method: 'PUT',
       body: avail,
     });
@@ -654,7 +658,7 @@ const AvailabilityEditor = ({ userId, onClose }) => {
                 </select>
               </label>
               <label style={{ fontSize: 11, color: '#6b7280' }}>
-                Reserva mín. (min)
+                Aviso previo mínimo (min)
                 <input
                   type="number"
                   min="0"
@@ -663,6 +667,9 @@ const AvailabilityEditor = ({ userId, onClose }) => {
                   onChange={e => setAvail({ ...avail, leadTimeMinutes: Number(e.target.value) })}
                   style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
                 />
+                <span style={{ display: 'block', fontSize: 10, color: '#9ca3af', marginTop: 2 }}>
+                  Mínimo entre ahora y el primer slot que un prospecto puede agendar. 120 = 2 horas.
+                </span>
               </label>
               <label style={{ fontSize: 11, color: '#6b7280' }}>
                 Ventana (días)
@@ -674,6 +681,9 @@ const AvailabilityEditor = ({ userId, onClose }) => {
                   onChange={e => setAvail({ ...avail, windowDays: Number(e.target.value) })}
                   style={{ width: '100%', padding: 6, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 4 }}
                 />
+                <span style={{ display: 'block', fontSize: 10, color: '#9ca3af', marginTop: 2 }}>
+                  Cuántos días hacia adelante se muestran slots. 14 = próximas 2 semanas.
+                </span>
               </label>
             </div>
             <label style={{ fontSize: 11, color: '#6b7280', display: 'block', marginBottom: 14 }}>
@@ -904,7 +914,7 @@ const ConsultantsTab = () => {
             overflowY: 'auto',
           }}
         >
-          <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 540, width: '100%' }}>
+          <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 860, width: '100%' }}>
             <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>
               {editing.createdAt ? 'Editar consultor' : 'Nuevo consultor'}
             </h2>
@@ -945,9 +955,24 @@ const ConsultantsTab = () => {
 
               <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
                 <legend style={{ fontSize: 12, color: '#6b7280' }}>Estados que atiende</legend>
-                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                <div
+                  style={{
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                    gap: 6,
+                  }}
+                >
                   {MX_STATES.map(s => (
-                    <label key={s} style={{ fontSize: 12, display: 'flex', gap: 4, alignItems: 'center' }}>
+                    <label
+                      key={s}
+                      style={{
+                        fontSize: 12,
+                        display: 'flex',
+                        gap: 6,
+                        alignItems: 'center',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
                       <input
                         type="checkbox"
                         checked={editing.specialties.states.includes(s)}

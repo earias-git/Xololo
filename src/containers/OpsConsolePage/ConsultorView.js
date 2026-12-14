@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { apiBaseUrl } from '../../util/api';
+import { AvailabilityEditor } from './ContactView';
 
 import css from './OpsConsolePage.module.css';
 
@@ -768,6 +769,7 @@ const ProspectsTab = ({ consultant, tickets, staleThresholdDays, reload }) => {
 const PerfilTab = ({ consultant, reload }) => {
   const [promo, setPromo] = useState(consultant?.promoVideoUrl || '');
   const [saving, setSaving] = useState(false);
+  const [editingHours, setEditingHours] = useState(false);
   const save = async () => {
     setSaving(true);
     const r = await api('/api/ops/consultor/me', {
@@ -819,10 +821,31 @@ const PerfilTab = ({ consultant, reload }) => {
 
       <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Horarios de videollamada</h3>
       <p style={{ fontSize: 13, color: '#374151', margin: 0, lineHeight: 1.5 }}>
-        Tu agenda la manejas con el <strong>scheduler Xololo</strong> propio (los prospectos de seller eligen un slot y reciben link de Jitsi Meet + invite calendario).
-        <br />
-        Pide a un admin que te configure tus horarios desde <code>/ops/contact → Consultores → Horarios</code> si aún no están.
+        Define tus horarios recurrentes por día. Los prospectos de seller eligen un slot libre y reciben link de Jitsi + invite calendario.
       </p>
+      <button
+        type="button"
+        onClick={() => setEditingHours(true)}
+        style={{
+          marginTop: 10,
+          padding: '8px 16px',
+          background: '#4f46e5',
+          color: '#fff',
+          border: 'none',
+          borderRadius: 6,
+          cursor: 'pointer',
+          fontSize: 13,
+          fontWeight: 600,
+        }}
+      >
+        Configurar mis horarios
+      </button>
+      {editingHours ? (
+        <AvailabilityEditor
+          apiBasePath="/api/ops/consultor/me"
+          onClose={() => setEditingHours(false)}
+        />
+      ) : null}
 
       <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
         <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>

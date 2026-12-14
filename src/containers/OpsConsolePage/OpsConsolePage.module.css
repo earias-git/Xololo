@@ -303,24 +303,33 @@
 }
 
 /* XOLOLO 2026-12-14 — card full-width para vistas que son dashboards
-   (ContactView, ConsultorView). Se adapta al viewport con gutter
-   de 16–40px según ancho. */
+   (ContactView, ConsultorView). Usa casi todo el viewport; margin
+   auto 32px a los lados, max-width 1700px para que en ultrawide no
+   se estire sin control. */
 .cardFull {
-  width: 100%;
-  max-width: 1280px;
+  width: calc(100% - 64px);
+  max-width: 1700px;
   margin: 24px auto;
   background: #ffffff;
   border-radius: 12px;
   box-shadow: 0 12px 40px rgba(0, 0, 0, 0.35);
-  padding: 28px 32px;
+  padding: 28px 36px;
   display: flex;
   flex-direction: column;
   gap: 18px;
   box-sizing: border-box;
 }
 
+@media (max-width: 900px) {
+  .cardFull {
+    width: calc(100% - 32px);
+    padding: 20px 20px;
+  }
+}
+
 @media (max-width: 700px) {
   .cardFull {
+    width: calc(100% - 20px);
     padding: 18px 16px;
     margin: 16px auto;
     border-radius: 10px;
