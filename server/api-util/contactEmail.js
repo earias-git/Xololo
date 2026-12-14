@@ -26,8 +26,10 @@ const esc = s =>
     .replace(/"/g, '&quot;');
 
 const TOPIC_LABELS = {
+  presentacion_xololo: 'Presentación Xololo',
   publicar_producto: 'Publicar un producto',
   configurar_tienda: 'Configurar mi tienda',
+  onboarding: 'Onboarding de mi tienda',
   envios: 'Dudas de paquetería / envíos',
   pagos: 'Cobros / pagos',
   comprar_seguro: 'Comprar con seguridad',

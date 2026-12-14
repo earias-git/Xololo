@@ -26,8 +26,10 @@ const api = async (path, opts = {}) => {
 };
 
 const TOPIC_LABELS = {
+  presentacion_xololo: 'Presentación Xololo',
   publicar_producto: 'Publicar producto',
   configurar_tienda: 'Configurar tienda',
+  onboarding: 'Onboarding',
   envios: 'Envíos',
   pagos: 'Cobros / pagos',
   comprar_seguro: 'Comprar seguro',
@@ -197,7 +199,14 @@ const TicketsTab = () => {
     return <p style={{ color: '#6b7280' }}>No hay tickets abiertos. Cuando un interesado llene /contacto aparecerán aquí.</p>;
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.2fr)', gap: 20 }}>
+    <div
+      style={{
+        display: 'grid',
+        // XOLOLO 2026-12-14: auto-fit colapsa a 1 col en mobile.
+        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+        gap: 20,
+      }}
+    >
       {/* Lista */}
       <div>
         <div style={{ marginBottom: 8, fontSize: 12, color: '#6b7280' }}>

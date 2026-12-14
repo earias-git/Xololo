@@ -10,8 +10,10 @@
 // esta lista, actualizar también allá.
 
 const SELLER_PROSPECT_TOPICS = [
+  'presentacion_xololo',
   'publicar_producto',
   'configurar_tienda',
+  'onboarding',
   'comunidad_opf',
 ];
 

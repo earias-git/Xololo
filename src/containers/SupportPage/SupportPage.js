@@ -27,6 +27,7 @@ import css from './SupportPage.module.css';
 // Topics post-venta útiles para el seller. No incluimos los pre-venta
 // (comprar_seguro) que no aplican.
 const TOPICS = [
+  { value: 'onboarding', label: 'Onboarding de mi tienda' },
   { value: 'publicar_producto', label: 'No puedo publicar un producto' },
   { value: 'configurar_tienda', label: 'Problema configurando mi tienda' },
   { value: 'envios', label: 'Problema con envíos / paquetería' },

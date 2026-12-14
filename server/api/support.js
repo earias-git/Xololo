@@ -49,6 +49,7 @@ const genToken = () => crypto.randomBytes(16).toString('base64url');
 const SUPPORT_TOPICS = new Set([
   'publicar_producto',
   'configurar_tienda',
+  'onboarding',
   'envios',
   'pagos',
   'comunidad_opf',

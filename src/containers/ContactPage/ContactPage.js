@@ -69,8 +69,10 @@ const MX_STATES = [
 ];
 
 const TOPICS = [
+  { value: 'presentacion_xololo', label: 'Presentación Xololo' },
   { value: 'publicar_producto', label: 'Publicar un producto' },
   { value: 'configurar_tienda', label: 'Configurar mi tienda' },
+  { value: 'onboarding', label: 'Onboarding de mi tienda' },
   { value: 'envios', label: 'Dudas de paquetería / envíos' },
   { value: 'pagos', label: 'Cobros / pagos' },
   { value: 'comprar_seguro', label: 'Comprar con seguridad' },
@@ -82,7 +84,13 @@ const TOPICS = [
 // XOLOLO 2026-12-11 — PR 5: lista blanca de topics que ofrecen
 // videollamada pre-venta (coincide con SELLER_PROSPECT_TOPICS en
 // server/api-util/contactTopics.js — mantener en sync).
-const SELLER_PROSPECT_TOPICS = ['publicar_producto', 'configurar_tienda', 'comunidad_opf'];
+const SELLER_PROSPECT_TOPICS = [
+  'presentacion_xololo',
+  'publicar_producto',
+  'configurar_tienda',
+  'onboarding',
+  'comunidad_opf',
+];
 const isSellerProspectTopic = t => SELLER_PROSPECT_TOPICS.includes(t);
 
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());

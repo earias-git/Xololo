@@ -29,8 +29,10 @@ const api = async (path, opts = {}) => {
 };
 
 const TOPIC_LABELS = {
+  presentacion_xololo: 'Presentación Xololo',
   publicar_producto: 'Publicar producto',
   configurar_tienda: 'Configurar tienda',
+  onboarding: 'Onboarding',
   envios: 'Envíos',
   pagos: 'Cobros / pagos',
   comprar_seguro: 'Comprar seguro',
@@ -507,9 +509,25 @@ const ProspectsTab = ({ consultant, tickets, staleThresholdDays, reload }) => {
   };
 
   return (
-    <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr) minmax(0, 1.3fr)', gap: 20 }}>
+    <div
+      style={{
+        display: 'grid',
+        // XOLOLO 2026-12-14: auto-fit colapsa a 1 columna en mobile.
+        gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))',
+        gap: 20,
+      }}
+    >
       <div>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            marginBottom: 10,
+            flexWrap: 'wrap',
+            gap: 10,
+          }}
+        >
           <div style={{ fontSize: 12, color: '#6b7280' }}>
             {filtered.length} / {tickets.length} prospecto{tickets.length === 1 ? '' : 's'}
           </div>
