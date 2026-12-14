@@ -26,6 +26,7 @@ const { ROLES, isValidRole, ROLE_LABELS } = require('../api-util/operatorRoles')
 const {
   sendOperatorWelcomeEmail,
 } = require('../api-util/operatorConfirmEmail');
+const { upsertConsultant } = require('../api-util/consultantsStorage');
 
 // Sanitiza un operator para enviarlo al cliente — nunca enviar
 // passwordHash, mfaSecret ni mfaRecoveryCodes.
@@ -75,6 +76,28 @@ const create = async (req, res) => {
       role,
       createdBy: req.operator.id,
     });
+
+    // XOLOLO 2026-12-14: si es consultor_xololo, auto-crea su registro
+    // en el CRM roster para que al entrar a /ops/consultor ya tenga
+    // perfil. Especialidades vacías; admin las llena desde /ops/contact.
+    if (operator.role === ROLES.CONSULTOR_XOLOLO) {
+      try {
+        await upsertConsultant(
+          {
+            userId: operator.id,
+            email: operator.email,
+            displayName: operator.name,
+            isActive: true,
+            specialties: { states: [], communities: [], topics: [] },
+          },
+          { operatorEmail: req.operator?.email || null }
+        );
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[admin-operators.create autoConsultant]', e?.message);
+      }
+    }
+
     return res.status(201).json({ operator: sanitize(operator) });
   } catch (e) {
     if (e.message === 'email_already_exists') {

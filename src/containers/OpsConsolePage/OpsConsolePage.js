@@ -263,6 +263,7 @@ const ROLE_LABELS = {
   operator_logistics: 'Operador de Logística',
   accounting: 'Contabilidad',
   readonly: 'Solo Lectura',
+  consultor_xololo: 'Consultor Xololo',
 };
 
 const MODULE_CARDS = [
@@ -380,6 +381,8 @@ const MODULE_CARDS = [
     route: '/ops/contact',
   },
   // XOLOLO 2026-12-11 — Xololo CRM PR 8: dashboard del consultor logueado.
+  // XOLOLO 2026-12-14: roles restringe quién ve la card. El consultor
+  // solo ve ESTA card; el super admin la ve junto a todo lo demás.
   {
     key: 'consultor',
     label: 'Mi dashboard de consultor',
@@ -387,8 +390,21 @@ const MODULE_CARDS = [
     hint:
       'Tu dashboard como consultor Xololo: tus prospectos, registrar nuevos, mandar outreach por email y WhatsApp.',
     route: '/ops/consultor',
+    roles: ['consultor_xololo', 'super_admin'],
   },
 ];
+
+// XOLOLO 2026-12-14: filtro de cards por rol.
+// - consultor_xololo: SOLO ve cards que lo listan explícitamente en
+//   m.roles (la card 'Mi dashboard de consultor' y nada más).
+// - otros roles: comportamiento clásico — ven cards sin `roles` + las
+//   que los listan.
+const visibleCardsForRole = (cards, role) => {
+  if (role === 'consultor_xololo') {
+    return cards.filter(m => Array.isArray(m.roles) && m.roles.includes(role));
+  }
+  return cards.filter(m => !m.roles || m.roles.includes(role));
+};
 
 const AiMetricsPanel = () => {
   const [state, setState] = useState({ loading: true, data: null, error: null });
@@ -514,9 +530,11 @@ const Dashboard = ({ operator, onLogout, onNavigate }) => {
         </button>
       </header>
 
-      <AiMetricsPanel />
+      {/* XOLOLO 2026-12-14: AiMetricsPanel y warning MFA son
+         admin-centric; el consultor no los necesita. */}
+      {operator.role !== 'consultor_xololo' ? <AiMetricsPanel /> : null}
 
-      {!operator.mfaEnabled ? (
+      {operator.role !== 'consultor_xololo' && !operator.mfaEnabled ? (
         <div className={css.warningBanner}>
           <strong>⚠️ MFA aún no activada.</strong> Es obligatoria para operar.{' '}
           <button
@@ -530,7 +548,7 @@ const Dashboard = ({ operator, onLogout, onNavigate }) => {
       ) : null}
 
       <div className={css.modulesGrid}>
-        {MODULE_CARDS.filter(m => !m.roles || m.roles.includes(operator.role)).map(m => {
+        {visibleCardsForRole(MODULE_CARDS, operator.role).map(m => {
           const clickable = m.route;
           return (
             <div

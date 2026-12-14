@@ -33,6 +33,7 @@ const {
   findConsultantByEmail,
   upsertConsultant,
 } = require('../api-util/consultantsStorage');
+const { ROLES } = require('../api-util/operatorRoles');
 const { buildAssignedTo } = require('../api-util/contactAssignment');
 const { sendProspectOutreach } = require('../api-util/opsConsultorEmail');
 const { getSellerActivity } = require('../api-util/sellerActivityStats');
@@ -49,13 +50,35 @@ const trim = (s, max) => String(s == null ? '' : s).trim().slice(0, max);
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
 // Resuelve el consultor actual a partir del operator logueado. Si no
-// está registrado como consultor, responde 403.
+// está registrado como consultor pero el operator tiene rol
+// consultor_xololo, auto-crea un skeleton (sin especialidades) para
+// que el consultor pueda usar su dashboard desde el primer login.
+// El admin luego llena estados/comunidades/temas desde /ops/contact.
 const resolveMyConsultant = async req => {
   const email = req.operator?.email;
   if (!email) throw { http: 401, error: 'not_authenticated' };
-  const consultant = await findConsultantByEmail(email);
-  if (!consultant) throw { http: 403, error: 'consultant_not_found' };
-  return consultant;
+  let consultant = await findConsultantByEmail(email);
+  if (consultant) return consultant;
+
+  if (req.operator?.role === ROLES.CONSULTOR_XOLOLO) {
+    try {
+      consultant = await upsertConsultant(
+        {
+          userId: req.operator.id, // operator.id, no Sharetribe UUID
+          email,
+          displayName: req.operator.name || email,
+          isActive: true,
+          specialties: { states: [], communities: [], topics: [] },
+        },
+        { operatorEmail: email }
+      );
+      return consultant;
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[ops-consultor.autoCreateConsultant]', e?.message);
+    }
+  }
+  throw { http: 403, error: 'consultant_not_found' };
 };
 
 // Valida que un ticket pertenece al consultor actual.
