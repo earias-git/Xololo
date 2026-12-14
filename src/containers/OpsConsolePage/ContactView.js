@@ -636,7 +636,7 @@ export const AvailabilityEditor = ({ userId, apiBasePath, onClose }) => {
         overflowY: 'auto',
       }}
     >
-      <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 640, width: '100%' }}>
+      <div style={{ background: '#fff', borderRadius: 10, padding: 28, maxWidth: 900, width: '100%' }}>
         <h2 style={{ margin: '0 0 6px', fontSize: 18 }}>Horarios de scheduler Xololo</h2>
         <p style={{ margin: '0 0 16px', fontSize: 12, color: '#6b7280' }}>
           Define tus horarios recurrentes por día de la semana. Los prospectos verán slots libres
@@ -914,7 +914,7 @@ const ConsultantsTab = () => {
             overflowY: 'auto',
           }}
         >
-          <div style={{ background: '#fff', borderRadius: 10, padding: 24, maxWidth: 860, width: '100%' }}>
+          <div style={{ background: '#fff', borderRadius: 10, padding: 28, maxWidth: 1200, width: '100%' }}>
             <h2 style={{ margin: '0 0 16px', fontSize: 18 }}>
               {editing.createdAt ? 'Editar consultor' : 'Nuevo consultor'}
             </h2>
@@ -958,8 +958,8 @@ const ConsultantsTab = () => {
                 <div
                   style={{
                     display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
-                    gap: 6,
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(130px, 1fr))',
+                    gap: '4px 10px',
                   }}
                 >
                   {MX_STATES.map(s => (
