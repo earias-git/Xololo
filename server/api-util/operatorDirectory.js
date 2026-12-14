@@ -32,7 +32,7 @@
 const crypto = require('crypto');
 const { S3Client, GetObjectCommand, PutObjectCommand } = require('@aws-sdk/client-s3');
 
-const { isValidRole } = require('./operatorRoles');
+const { isValidRole, ROLES } = require('./operatorRoles');
 
 const DIRECTORY_KEY = 'operators/directory.json';
 const CACHE_TTL_MS = 60 * 1000; // 1 minuto — balance entre frescura y latencia
@@ -150,12 +150,20 @@ const getOperatorByEmail = async email => {
 
 /**
  * Validaciones de alta/edición. Devuelve array de errores (vacío = ok).
+ *
+ * XOLOLO 2026-12-14: el rol consultor_xololo acepta cualquier email
+ * válido (los consultores son contratados externos y usan su correo
+ * personal). Los demás roles siguen exigiendo @xololo.mx.
  */
 const validateOperator = ({ email, name, role }) => {
   const errors = [];
   const emailStr = String(email || '').trim();
+  const isConsultor = role === ROLES.CONSULTOR_XOLOLO;
   if (!emailStr) errors.push('email_required');
-  else if (!/^[^\s@]+@xololo\.mx$/i.test(emailStr)) errors.push('email_must_be_xololo_mx');
+  else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/i.test(emailStr)) errors.push('email_invalid');
+  else if (!isConsultor && !/^[^\s@]+@xololo\.mx$/i.test(emailStr)) {
+    errors.push('email_must_be_xololo_mx');
+  }
   if (!String(name || '').trim()) errors.push('name_required');
   if (!isValidRole(role)) errors.push('role_invalid');
   return errors;

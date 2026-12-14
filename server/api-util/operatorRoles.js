@@ -13,6 +13,11 @@ const ROLES = {
   OPERATOR_LOGISTICS: 'operator_logistics',
   ACCOUNTING: 'accounting',
   READONLY: 'readonly',
+  // XOLOLO 2026-12-14 — CRM: consultor Xololo. Tiene acceso SOLO a su
+  // propio dashboard /ops/consultor + endpoints /api/ops/consultor/*.
+  // No ve otros módulos del admin. Puede usar email personal (no
+  // requiere @xololo.mx porque los consultores son contratados externos).
+  CONSULTOR_XOLOLO: 'consultor_xololo',
 };
 
 const ALL_ROLES = Object.values(ROLES);
@@ -89,6 +94,13 @@ const PERMISSIONS = {
     [MODULES.AUDIT_LOG]: ['view'],
     // Puro lector. Útil para auditor externo o abogado.
   },
+  [ROLES.CONSULTOR_XOLOLO]: {
+    // Sin permisos en los módulos clásicos. El consultor entra como
+    // operator pero solo usa /ops/consultor (su propio dashboard).
+    // Los endpoints /api/ops/consultor/* están gateados por
+    // requireOperator sin check de módulo, así que el rol pasa.
+    [MODULES.USERS]: ['view'], // puede abrir drawer de sus sellers en 360
+  },
 };
 
 const isValidRole = role => ALL_ROLES.includes(role);
@@ -136,6 +148,7 @@ const ROLE_LABELS = {
   [ROLES.OPERATOR_LOGISTICS]: 'Operador de Logística',
   [ROLES.ACCOUNTING]: 'Contabilidad',
   [ROLES.READONLY]: 'Solo Lectura',
+  [ROLES.CONSULTOR_XOLOLO]: 'Consultor Xololo',
 };
 
 module.exports = {
