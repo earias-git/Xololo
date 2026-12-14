@@ -111,6 +111,8 @@ const LoginForm = ({ onSuccess }) => {
           ? 'Esta cuenta está suspendida. Contacta al super admin.'
           : r.data?.error === 'password_not_set'
           ? 'La contraseña no ha sido configurada para esta cuenta.'
+          : r.data?.error === 'account_not_confirmed'
+          ? 'Tu cuenta aún no se confirma. Revisa tu correo de bienvenida y clickea el link "Confirmar mi cuenta". Si no lo encuentras, pide reenvío al super admin.'
           : `Error: ${r.data?.error || 'desconocido'}`
       );
       return;

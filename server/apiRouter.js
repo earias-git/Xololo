@@ -1022,6 +1022,16 @@ router.post(
   bodyParser.json(),
   adminOperators.setPassword
 );
+// XOLOLO 2026-12-14: reenviar email de confirmación.
+router.post(
+  '/admin/operators/:id/resend-confirmation',
+  requireSuperAdmin,
+  bodyParser.json(),
+  adminOperators.resendConfirmation
+);
+// XOLOLO 2026-12-14: endpoint público para que el operator confirme con magic link.
+const operatorConfirm = require('./api/operator-confirm');
+router.post('/public/operator-confirm', bodyParser.json(), operatorConfirm.confirm);
 
 // XOLOLO Fase 2 — métricas de uso IA. Protegido con sesión de operator.
 router.get('/admin/ai-metrics', adminAuth.requireOperator(), adminAiMetrics);

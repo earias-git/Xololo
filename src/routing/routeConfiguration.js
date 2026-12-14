@@ -48,6 +48,8 @@ const ContactPage = loadable(() => import(/* webpackChunkName: "ContactPage" */ 
 const SchedulerPage = loadable(() => import(/* webpackChunkName: "SchedulerPage" */ '../containers/SchedulerPage/SchedulerPage'));
 // XOLOLO 2026-12-11 — Xololo CRM PR 14: soporte del seller.
 const SupportPage = loadable(() => import(/* webpackChunkName: "SupportPage" */ '../containers/SupportPage/SupportPage'));
+// XOLOLO 2026-12-14 — confirmación de cuenta operator via magic link.
+const OpsConfirmPage = loadable(() => import(/* webpackChunkName: "OpsConfirmPage" */ '../containers/OpsConfirmPage/OpsConfirmPage'));
 const VendeUsadoPage = loadable(() => import(/* webpackChunkName: "VendeUsadoPage" */ '../containers/VendeUsadoPage/VendeUsadoPage'));
 const ListingPageCoverPhoto = loadable(() => import(/* webpackChunkName: "ListingPageCoverPhoto" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCoverPhoto'));
 const ListingPageCarousel = loadable(() => import(/* webpackChunkName: "ListingPageCarousel" */ /* webpackPrefetch: true */ '../containers/ListingPage/ListingPageCarousel'));
@@ -212,6 +214,12 @@ const routeConfiguration = (layoutConfig, accessControlConfig) => {
       path: '/soporte',
       name: 'SupportPage',
       component: SupportPage,
+    },
+    // XOLOLO 2026-12-14 — confirmación operator via magic link.
+    {
+      path: '/ops/confirmar/:token',
+      name: 'OpsConfirmPage',
+      component: OpsConfirmPage,
     },
     // XOLOLO 2026-11-18 — ADR-006 PR-6: landings de comunidad.
     // Los 3 prefijos resuelven al mismo componente; el endpoint

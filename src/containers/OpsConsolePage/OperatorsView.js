@@ -90,6 +90,8 @@ const OperatorsView = ({ currentOperator, onBack }) => {
                     <td>
                       {op.suspendedAt ? (
                         <span className={css.badgeRed}>Suspendido</span>
+                      ) : op.isPendingConfirmation ? (
+                        <span className={css.badgeYellow}>Sin confirmar</span>
                       ) : op.hasPassword ? (
                         <span className={css.badgeGreen}>Activo</span>
                       ) : (
@@ -117,6 +119,29 @@ const OperatorsView = ({ currentOperator, onBack }) => {
                       >
                         Password
                       </button>
+                      {op.isPendingConfirmation && op.hasPassword ? (
+                        <button
+                          type="button"
+                          className={css.secondaryBtnSmall}
+                          onClick={async () => {
+                            const r = await api(
+                              `/api/admin/operators/${op.id}/resend-confirmation`,
+                              { method: 'POST', body: {} }
+                            );
+                            if (r.ok) {
+                              alert(
+                                r.data?.confirmationEmail?.sent
+                                  ? 'Email de confirmación reenviado.'
+                                  : 'Token regenerado (modo log_only — revisa que RESEND_API_KEY esté en Render).'
+                              );
+                            } else {
+                              alert('No pudimos reenviar: ' + (r.data?.error || 'error'));
+                            }
+                          }}
+                        >
+                          Reenviar
+                        </button>
+                      ) : null}
                       {!isMe ? (
                         <button
                           type="button"

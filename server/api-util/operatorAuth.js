@@ -207,6 +207,13 @@ const performLogin = async (res, { email, password }) => {
   const passOk = await verifyPassword(password, operator.passwordHash);
   if (!passOk) return { ok: false, error: 'invalid_credentials' };
 
+  // XOLOLO 2026-12-14: consultor_xololo requiere confirmar su cuenta
+  // por magic link antes de poder loguearse. Otros roles o cuentas
+  // viejas sin el campo (confirmedAt === undefined) pasan.
+  if (operator.role === 'consultor_xololo' && operator.confirmedAt === null) {
+    return { ok: false, error: 'account_not_confirmed' };
+  }
+
   await updateOperator(operator.id, { lastLoginAt: new Date().toISOString() });
 
   const token = signSession(operator);

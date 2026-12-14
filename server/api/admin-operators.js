@@ -19,21 +19,30 @@ const {
   updateOperator,
   suspendOperator,
   reinstateOperator,
+  generateConfirmationToken,
 } = require('../api-util/operatorDirectory');
 const { hashPassword } = require('../api-util/operatorAuth');
 const { ROLES, isValidRole, ROLE_LABELS } = require('../api-util/operatorRoles');
+const {
+  sendOperatorWelcomeEmail,
+} = require('../api-util/operatorConfirmEmail');
 
 // Sanitiza un operator para enviarlo al cliente — nunca enviar
 // passwordHash, mfaSecret ni mfaRecoveryCodes.
 const sanitize = op => {
   if (!op) return null;
-  const { passwordHash, mfaSecret, mfaRecoveryCodes, ...safe } = op;
+  const { passwordHash, mfaSecret, mfaRecoveryCodes, confirmationToken, ...safe } = op;
   return {
     ...safe,
     hasPassword: !!passwordHash,
     recoveryCodesRemaining: Array.isArray(mfaRecoveryCodes)
       ? mfaRecoveryCodes.filter(c => !c.consumedAt).length
       : 0,
+    // XOLOLO 2026-12-14: UI muestra "sin confirmar" cuando aplique.
+    // confirmedAt === null significa "pendiente"; undefined (cuentas
+    // viejas sin el campo) significa "pre-confirmado".
+    isPendingConfirmation: op.confirmedAt === null,
+    hasConfirmationToken: !!confirmationToken,
   };
 };
 
@@ -182,14 +191,59 @@ const setPassword = async (req, res) => {
       return res.status(400).json({ error: 'password_too_short', requiredMinLength: 12 });
     }
     const hash = await hashPassword(password);
-    const operator = await updateOperator(id, { passwordHash: hash });
-    return res.json({ operator: sanitize(operator) });
+    let operator = await updateOperator(id, { passwordHash: hash });
+
+    // XOLOLO 2026-12-14: si el operator es consultor_xololo y aún no
+    // se confirma, generamos token y disparamos email de bienvenida.
+    // Fire-and-forget: si falla el email, la password ya quedó seteada
+    // y el admin puede reintentar con el botón Reenviar.
+    let emailResult = { sent: false, reason: 'not_applicable' };
+    if (operator.role === ROLES.CONSULTOR_XOLOLO && operator.confirmedAt === null) {
+      try {
+        const { token } = await generateConfirmationToken(id);
+        operator = await getOperatorById(id);
+        emailResult = await sendOperatorWelcomeEmail({ operator, token });
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[admin-operators.setPassword confirmation]', e?.message);
+        emailResult = { sent: false, reason: 'confirmation_failed' };
+      }
+    }
+
+    return res.json({
+      operator: sanitize(operator),
+      confirmationEmail: emailResult,
+    });
   } catch (e) {
     if (e.message === 'operator_not_found') {
       return res.status(404).json({ error: 'operator_not_found' });
     }
     // eslint-disable-next-line no-console
     console.error('[admin-operators.setPassword]', e?.message);
+    return res.status(500).json({ error: 'internal' });
+  }
+};
+
+// XOLOLO 2026-12-14: reenviar magic link. Útil cuando el operator
+// perdió el email original o le expiró el token.
+const resendConfirmation = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const operator = await getOperatorById(id);
+    if (!operator) return res.status(404).json({ error: 'operator_not_found' });
+    if (operator.role !== ROLES.CONSULTOR_XOLOLO) {
+      return res.status(400).json({ error: 'role_does_not_need_confirmation' });
+    }
+    if (operator.confirmedAt) {
+      return res.status(400).json({ error: 'already_confirmed' });
+    }
+    const { token } = await generateConfirmationToken(id);
+    const fresh = await getOperatorById(id);
+    const emailResult = await sendOperatorWelcomeEmail({ operator: fresh, token });
+    return res.json({ ok: true, confirmationEmail: emailResult });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.error('[admin-operators.resendConfirmation]', e?.message);
     return res.status(500).json({ error: 'internal' });
   }
 };
@@ -201,4 +255,5 @@ module.exports = {
   suspend,
   reinstate,
   setPassword,
+  resendConfirmation,
 };

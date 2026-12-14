@@ -185,6 +185,11 @@ const createOperator = async ({ email, name, role, createdBy }) => {
   if (operators.some(o => o.email.toLowerCase() === normalizedEmail)) {
     throw new Error('email_already_exists');
   }
+  // XOLOLO 2026-12-14: el rol consultor_xololo nace sin confirmar y
+  // requiere magic link por email para activarse. Los demás roles se
+  // marcan confirmed desde el inicio (son staff interno).
+  const nowIso = new Date().toISOString();
+  const needsConfirmation = role === ROLES.CONSULTOR_XOLOLO;
   const operator = {
     id: crypto.randomUUID(),
     email: normalizedEmail,
@@ -194,15 +199,67 @@ const createOperator = async ({ email, name, role, createdBy }) => {
     mfaSecret: null,
     mfaEnabled: false,
     permissionsOverrides: [],
-    createdAt: new Date().toISOString(),
+    createdAt: nowIso,
     createdBy: createdBy || null,
     lastLoginAt: null,
     suspendedAt: null,
     suspendedBy: null,
     suspendedReason: null,
+    // Email confirmation (consultor_xololo only; otros pre-confirmed).
+    confirmedAt: needsConfirmation ? null : nowIso,
+    confirmationToken: null,
+    confirmationTokenExpiresAt: null,
+    confirmationSentAt: null,
   };
   await writeDirectoryToR2([...operators, operator]);
   return operator;
+};
+
+// XOLOLO 2026-12-14: genera y guarda token de confirmación nuevo (7 días
+// de vigencia). Devuelve { token, expiresAt } para incluir en el magic
+// link. El caller dispara el email.
+const generateConfirmationToken = async operatorId => {
+  const operators = await listOperators();
+  const idx = operators.findIndex(o => o.id === operatorId);
+  if (idx === -1) throw new Error('operator_not_found');
+  const token = crypto.randomBytes(24).toString('base64url');
+  const expiresAt = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000).toISOString();
+  const nowIso = new Date().toISOString();
+  operators[idx] = {
+    ...operators[idx],
+    confirmationToken: token,
+    confirmationTokenExpiresAt: expiresAt,
+    confirmationSentAt: nowIso,
+  };
+  await writeDirectoryToR2(operators);
+  return { token, expiresAt };
+};
+
+// Busca operator por token sin exponerlo si está expirado.
+const getOperatorByConfirmationToken = async token => {
+  if (!token) return null;
+  const all = await listOperators();
+  const op = all.find(o => o.confirmationToken === token);
+  if (!op) return null;
+  if (op.confirmationTokenExpiresAt && new Date(op.confirmationTokenExpiresAt) < new Date()) {
+    return null;
+  }
+  return op;
+};
+
+// Marca al operator como confirmado y limpia el token.
+const markOperatorConfirmed = async operatorId => {
+  const operators = await listOperators();
+  const idx = operators.findIndex(o => o.id === operatorId);
+  if (idx === -1) throw new Error('operator_not_found');
+  operators[idx] = {
+    ...operators[idx],
+    confirmedAt: new Date().toISOString(),
+    confirmationToken: null,
+    confirmationTokenExpiresAt: null,
+  };
+  await writeDirectoryToR2(operators);
+  return operators[idx];
 };
 
 /**
@@ -284,4 +341,8 @@ module.exports = {
   reinstateOperator,
   invalidateCache,
   validateOperator,
+  // XOLOLO 2026-12-14 confirmación por email
+  generateConfirmationToken,
+  getOperatorByConfirmationToken,
+  markOperatorConfirmed,
 };
