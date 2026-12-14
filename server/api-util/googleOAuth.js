@@ -32,7 +32,10 @@ const getRedirectUri = () =>
 const STATE_TTL_MS = 10 * 60 * 1000;
 
 const signState = consultantUserId => {
-  const secret = process.env.JWT_SECRET || process.env.OPERATOR_JWT_SECRET;
+  const secret =
+    process.env.XOLOLO_ADMIN_JWT_SECRET ||
+    process.env.JWT_SECRET ||
+    process.env.OPERATOR_JWT_SECRET;
   if (!secret) throw new Error('jwt_secret_missing');
   const payload = `${consultantUserId}.${Date.now()}`;
   const hmac = crypto
@@ -46,7 +49,10 @@ const signState = consultantUserId => {
 const verifyState = state => {
   if (!state) return null;
   try {
-    const secret = process.env.JWT_SECRET || process.env.OPERATOR_JWT_SECRET;
+    const secret =
+      process.env.XOLOLO_ADMIN_JWT_SECRET ||
+      process.env.JWT_SECRET ||
+      process.env.OPERATOR_JWT_SECRET;
     if (!secret) return null;
     const decoded = Buffer.from(state, 'base64url').toString('utf-8');
     const parts = decoded.split('.');
