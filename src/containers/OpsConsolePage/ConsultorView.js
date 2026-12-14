@@ -770,6 +770,39 @@ const PerfilTab = ({ consultant, reload }) => {
   const [promo, setPromo] = useState(consultant?.promoVideoUrl || '');
   const [saving, setSaving] = useState(false);
   const [editingHours, setEditingHours] = useState(false);
+  const [google, setGoogle] = useState({ loading: true, connected: false, email: null });
+
+  useEffect(() => {
+    api('/api/ops/consultor/google/status').then(r => {
+      if (r.ok) setGoogle({ loading: false, connected: !!r.data?.connected, email: r.data?.email || null });
+      else setGoogle({ loading: false, connected: false, email: null });
+    });
+    // Si volvemos de callback con ?google=connected|error, mostramos feedback.
+    try {
+      const qs = new URLSearchParams(window.location.search);
+      const g = qs.get('google');
+      if (g === 'connected') {
+        setTimeout(() => alert('¡Listo! Tu Google Calendar quedó conectado. Las próximas videollamadas se crearán allá con link Meet.'), 200);
+      } else if (g === 'error') {
+        setTimeout(() => alert('No pudimos completar la conexión con Google. Intenta de nuevo o pide ayuda al admin.'), 200);
+      }
+      if (g) {
+        qs.delete('google');
+        qs.delete('reason');
+        const clean = window.location.pathname + (qs.toString() ? '?' + qs.toString() : '');
+        window.history.replaceState({}, '', clean);
+      }
+    } catch (_) {
+      /* no-op */
+    }
+  }, []);
+
+  const disconnectGoogle = async () => {
+    if (!window.confirm('¿Desconectar Google Calendar? Tus próximas videollamadas usarán Jitsi en vez de Meet.')) return;
+    const r = await api('/api/ops/consultor/google/disconnect', { method: 'POST', body: {} });
+    if (r.ok) setGoogle({ loading: false, connected: false, email: null });
+    else alert('No pudimos desconectar. Intenta de nuevo.');
+  };
   const save = async () => {
     setSaving(true);
     const r = await api('/api/ops/consultor/me', {
@@ -846,6 +879,62 @@ const PerfilTab = ({ consultant, reload }) => {
           onClose={() => setEditingHours(false)}
         />
       ) : null}
+
+      <h3 style={{ margin: '28px 0 6px', fontSize: 16 }}>Google Calendar + Meet</h3>
+      <p style={{ fontSize: 13, color: '#374151', margin: '0 0 10px', lineHeight: 1.5 }}>
+        Si conectas tu Google Calendar, las videollamadas agendadas se crearán allá con link Meet nativo (en lugar de Jitsi) y aparecerán automático en tu agenda de Gmail.
+      </p>
+      {google.loading ? (
+        <p style={{ fontSize: 13, color: '#6b7280' }}>Cargando estado…</p>
+      ) : google.connected ? (
+        <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+          <span
+            style={{
+              padding: '6px 12px',
+              background: '#ecfdf5',
+              border: '1px solid #a7f3d0',
+              color: '#065f46',
+              borderRadius: 6,
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            ✓ Conectado{google.email ? ` como ${google.email}` : ''}
+          </span>
+          <button
+            type="button"
+            onClick={disconnectGoogle}
+            style={{
+              padding: '8px 14px',
+              background: '#fff',
+              border: '1px solid #b91c1c',
+              color: '#b91c1c',
+              borderRadius: 6,
+              cursor: 'pointer',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            Desconectar
+          </button>
+        </div>
+      ) : (
+        <a
+          href={`${apiBaseUrl()}/api/ops/consultor/google/authorize`}
+          style={{
+            display: 'inline-block',
+            padding: '10px 18px',
+            background: '#4285F4',
+            color: '#fff',
+            textDecoration: 'none',
+            borderRadius: 6,
+            fontSize: 14,
+            fontWeight: 600,
+          }}
+        >
+          Conectar Google Calendar
+        </a>
+      )}
 
       <div style={{ marginTop: 20, display: 'flex', justifyContent: 'flex-end' }}>
         <button type="button" className={css.primaryBtn} onClick={save} disabled={saving}>

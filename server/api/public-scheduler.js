@@ -28,6 +28,11 @@ const {
   sendBookingCancel,
 } = require('../api-util/schedulerEmail');
 const { isSellerProspectTopic } = require('../api-util/contactTopics');
+const {
+  createEventForBooking,
+  updateEventTime,
+  cancelEvent,
+} = require('../api-util/googleCalendarEvents');
 
 // -------------------------------------------------------------------
 // GET /api/public/scheduler/:token
@@ -185,6 +190,31 @@ const book = async (req, res) => {
       timezone,
     });
 
+    // XOLOLO 2026-12-14 PR 15: si el consultor tiene Google Calendar
+    // conectado, creamos el evento allá con Meet link y lo usamos como
+    // meetingUrl (reemplaza al default Jitsi). Si falla por cualquier
+    // razón, el booking ya tiene su Jitsi auto-link como fallback.
+    try {
+      const google = await createEventForBooking({
+        consultantUserId,
+        booking,
+      });
+      if (google?.meetingUrl) {
+        booking.meetingUrl = google.meetingUrl;
+        booking.googleEventId = google.eventId;
+        booking.meetingProvider = 'google_meet';
+        await updateBooking(booking.id, {
+          meetingUrl: google.meetingUrl,
+          googleEventId: google.eventId,
+          meetingProvider: 'google_meet',
+        });
+      }
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[public-scheduler.book google]', e?.message);
+      // Mantenemos el Jitsi fallback — no se rompe el booking.
+    }
+
     // Marca ticket con el booking y empuja al history.
     const now = new Date().toISOString();
     ticket.booking = {
@@ -291,6 +321,20 @@ const reschedule = async (req, res) => {
 
     const updated = await updateBooking(bookingId, { scheduledAtUtc: slotUtcIso });
 
+    // PR 15: propagar al evento Google si existe.
+    if (existing.googleEventId) {
+      try {
+        await updateEventTime({
+          consultantUserId,
+          eventId: existing.googleEventId,
+          booking: updated,
+        });
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[public-scheduler.reschedule google]', e?.message);
+      }
+    }
+
     const now = new Date().toISOString();
     ticket.booking = {
       ...ticket.booking,
@@ -355,6 +399,19 @@ const cancel = async (req, res) => {
     }
 
     const cancelled = await cancelBooking(bookingId);
+
+    // PR 15: borra el evento de Google Calendar si existía.
+    if (cancelled.googleEventId) {
+      try {
+        await cancelEvent({
+          consultantUserId: cancelled.consultantUserId,
+          eventId: cancelled.googleEventId,
+        });
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[public-scheduler.cancel google]', e?.message);
+      }
+    }
 
     const now = new Date().toISOString();
     ticket.booking = {

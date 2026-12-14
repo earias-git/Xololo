@@ -41,6 +41,20 @@ const {
   getAvailability,
   putAvailability,
 } = require('../api-util/schedulerStorage');
+const {
+  signState,
+  verifyState,
+  buildAuthorizeUrl,
+  exchangeCodeForTokens,
+  getUserInfo,
+  revokeToken,
+} = require('../api-util/googleOAuth');
+const {
+  putTokens,
+  getTokens,
+  deleteTokens,
+  getConnectionInfo,
+} = require('../api-util/googleTokenStorage');
 
 // ---------------------------------------------------------------------
 // Helpers
@@ -591,6 +605,87 @@ const putMyAvailability = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------
+// Google Calendar + Meet OAuth (PR 15)
+// ---------------------------------------------------------------------
+
+const googleStatus = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const info = await getConnectionInfo(consultant.userId);
+    return res.json({ ok: true, ...info });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.googleStatus]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+const googleAuthorize = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const state = signState(consultant.userId);
+    const url = buildAuthorizeUrl(state);
+    return res.redirect(url);
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.googleAuthorize]', e?.message);
+    return res
+      .status(500)
+      .send('No pudimos iniciar la conexión con Google. Avisa al admin.');
+  }
+};
+
+const googleCallback = async (req, res) => {
+  const redirectBack = (qs = '') => res.redirect(`/ops/consultor${qs}`);
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const { code, state, error } = req.query || {};
+    if (error) return redirectBack(`?google=error&reason=${encodeURIComponent(error)}`);
+    if (!code || !state) return redirectBack('?google=error&reason=missing_params');
+    const verifiedUserId = verifyState(state);
+    if (!verifiedUserId || verifiedUserId !== consultant.userId) {
+      return redirectBack('?google=error&reason=invalid_state');
+    }
+    const tokens = await exchangeCodeForTokens(code);
+    const info = await getUserInfo(tokens.access_token);
+    const expiresAt = new Date(Date.now() + (tokens.expires_in || 3600) * 1000).toISOString();
+    await putTokens(consultant.userId, {
+      accessToken: tokens.access_token,
+      refreshToken: tokens.refresh_token,
+      expiresAt,
+      email: info?.email || null,
+    });
+    return redirectBack('?google=connected');
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.googleCallback]', e?.message);
+    return res.redirect(
+      `/ops/consultor?google=error&reason=${encodeURIComponent('exchange_failed')}`
+    );
+  }
+};
+
+const googleDisconnect = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const existing = await getTokens(consultant.userId);
+    if (existing?.refreshToken) {
+      // mejor esfuerzo; si Google ya borró el token, no falla.
+      await revokeToken(existing.refreshToken);
+    }
+    await deleteTokens(consultant.userId);
+    return res.json({ ok: true });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.googleDisconnect]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
@@ -604,4 +699,8 @@ module.exports = {
   listSellersActivity,
   getMyAvailability,
   putMyAvailability,
+  googleStatus,
+  googleAuthorize,
+  googleCallback,
+  googleDisconnect,
 };

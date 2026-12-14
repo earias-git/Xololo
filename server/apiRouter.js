@@ -885,6 +885,29 @@ router.put(
   opsConsultor.putMyAvailability
 );
 
+// XOLOLO 2026-12-14 PR 15 — Google Calendar + Meet OAuth del consultor.
+router.get(
+  '/ops/consultor/google/status',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.googleStatus
+);
+router.get(
+  '/ops/consultor/google/authorize',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.googleAuthorize
+);
+router.get(
+  '/ops/consultor/google/callback',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.googleCallback
+);
+router.post(
+  '/ops/consultor/google/disconnect',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  opsConsultor.googleDisconnect
+);
+
 // XOLOLO 2026-12-11 — PR 9: claim-me — autenticado via Sharetribe SDK.
 // El client lo llama después de cargar currentUser para auto-linkear
 // prospects con el mismo email verificado.
