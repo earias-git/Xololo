@@ -27,6 +27,7 @@ const {
   performLogin,
   performLogout,
   requireOperator,
+  requireOperatorOrConsultantForSeller,
   signSession,
   setSessionCookie,
 } = require('../api-util/operatorAuth');
@@ -322,4 +323,7 @@ module.exports = {
   mfaDisable,
   // Export el middleware que admin-auth usa para proteger /me
   requireOperator,
+  // XOLOLO 2026-12-15 — PR 16d: variante que acepta consultor_xololo
+  // con gate de cartera (verificado en el middleware mismo).
+  requireOperatorOrConsultantForSeller,
 };
