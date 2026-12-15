@@ -95,11 +95,20 @@ const isSellerProspectTopic = t => SELLER_PROSPECT_TOPICS.includes(t);
 
 const isEmail = s => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(s || '').trim());
 
+// XOLOLO 2026-12-14 — teléfono requerido con prefijo MX (+52). El
+// prefijo se muestra como texto fijo en la UI; aquí validamos solo los
+// 10 dígitos que el user teclea. En submit concatenamos.
+const normalizePhoneDigits = s =>
+  String(s == null ? '' : s).replace(/\D+/g, '').slice(0, 10);
+
 const validate = values => {
   const errors = {};
   if (!values.name || values.name.trim().length < 2) errors.name = 'Escribe tu nombre.';
   if (!values.email) errors.email = 'Correo requerido.';
   else if (!isEmail(values.email)) errors.email = 'Correo no válido.';
+  const digits = normalizePhoneDigits(values.phone);
+  if (!digits) errors.phone = 'Teléfono requerido.';
+  else if (digits.length !== 10) errors.phone = 'Teléfono MX a 10 dígitos.';
   if (!values.message || values.message.trim().length < 5)
     errors.message = 'Cuéntanos un poco más (mínimo 5 caracteres).';
   return errors;
@@ -113,14 +122,21 @@ const ContactPage = () => {
   const handleSubmit = async values => {
     setSubmitError(null);
     try {
-      // PR 5: solo mandamos wantsConsultant=true si el topic es
-      // seller-prospect Y el user marcó el checkbox. En cualquier otro
-      // caso, false explícito (el server lo trata como "no pidió").
+      // PR 5 + 2026-12-14: contactPreferences es un array con las
+      // modalidades que el prospecto acepta (call, video, inperson).
+      // wantsConsultant queda como señal derivada = true si eligió al
+      // menos una, para no romper el resto del CRM que ya lo lee.
       const topic = values.topic || 'otro';
-      const wantsConsultant =
-        isSellerProspectTopic(topic) && Array.isArray(values.wantsConsultant)
-          ? values.wantsConsultant.includes('yes')
-          : false;
+      const prefsRaw = Array.isArray(values.contactPreferences)
+        ? values.contactPreferences
+        : [];
+      const ALLOWED_PREFS = ['call', 'video', 'inperson'];
+      const contactPreferences = isSellerProspectTopic(topic)
+        ? prefsRaw.filter(p => ALLOWED_PREFS.includes(p))
+        : [];
+      const wantsConsultant = contactPreferences.length > 0;
+      const phoneDigits = normalizePhoneDigits(values.phone);
+      const phone = phoneDigits ? `+52 ${phoneDigits}` : '';
       const res = await fetch(`${apiBaseUrl()}/api/contact/submit`, {
         method: 'POST',
         credentials: 'include',
@@ -128,11 +144,12 @@ const ContactPage = () => {
         body: JSON.stringify({
           name: values.name,
           email: values.email,
-          phone: values.phone || '',
+          phone,
           state: values.state || '',
           topic,
           message: values.message,
           wantsConsultant,
+          contactPreferences,
         }),
       });
       const data = await res.json().catch(() => ({}));
@@ -140,6 +157,10 @@ const ContactPage = () => {
         const msg =
           data?.error === 'email_invalid'
             ? 'El correo que escribiste no es válido.'
+            : data?.error === 'phone_required'
+            ? 'Teléfono requerido.'
+            : data?.error === 'phone_invalid'
+            ? 'Teléfono inválido. Debe ser 10 dígitos de México.'
             : data?.error === 'message_too_short'
             ? 'Tu mensaje es muy corto. Cuéntanos un poco más.'
             : 'No pudimos enviar tu mensaje. Intenta otra vez en unos minutos.';
@@ -199,14 +220,25 @@ const ContactPage = () => {
                       autoComplete="email"
                       className={css.col}
                     />
-                    <FieldTextInput
-                      id="contact-phone"
-                      name="phone"
-                      label="Teléfono (opcional)"
-                      type="tel"
-                      autoComplete="tel"
-                      className={css.col}
-                    />
+                    <div className={css.col}>
+                      <label className={css.phoneLabel} htmlFor="contact-phone">
+                        Teléfono *
+                      </label>
+                      <div className={css.phoneWrap}>
+                        <span className={css.phonePrefix}>+52</span>
+                        <FieldTextInput
+                          id="contact-phone"
+                          name="phone"
+                          type="tel"
+                          autoComplete="tel-national"
+                          inputMode="numeric"
+                          maxLength={13}
+                          placeholder="10 dígitos"
+                          className={css.phoneInput}
+                          parse={v => (v || '').replace(/\D+/g, '').slice(0, 10)}
+                        />
+                      </div>
+                    </div>
                   </div>
 
                   <div className={css.row}>
@@ -246,22 +278,43 @@ const ContactPage = () => {
                     placeholder="Cuéntanos qué necesitas. Mientras más contexto, mejor te podemos ayudar."
                   />
 
-                  {/* PR 5: videollamada pre-venta. Solo se muestra cuando
-                     el topic es seller-prospect (publicar_producto,
-                     configurar_tienda o comunidad_opf). */}
+                  {/* PR 5 + 2026-12-14: modalidad de contacto con
+                     consultor. Solo se muestra cuando el topic es
+                     seller-prospect. Multi-select — el prospecto puede
+                     elegir una, varias o ninguna. Si marca videollamada
+                     recibe link al scheduler; el resto queda registrado
+                     como preferencia para que el consultor contacte. */}
                   <FormSpy subscription={{ values: true }}>
                     {({ values }) =>
                       isSellerProspectTopic(values.topic) ? (
                         <div className={css.consultantCta}>
-                          <FieldCheckbox
-                            id="contact-wants-consultant"
-                            name="wantsConsultant"
-                            value="yes"
-                            label="Quiero que un consultor Xololo me contacte y me explique cómo vender"
-                          />
+                          <div className={css.consultantCtaTitle}>
+                            ¿Quieres que un consultor Xololo te contacte? Elige cómo:
+                          </div>
+                          <div className={css.consultantPrefsGrid}>
+                            <FieldCheckbox
+                              id="contact-pref-call"
+                              name="contactPreferences"
+                              value="call"
+                              label="📞 Llamada telefónica"
+                            />
+                            <FieldCheckbox
+                              id="contact-pref-video"
+                              name="contactPreferences"
+                              value="video"
+                              label="🎥 Videollamada (Meet)"
+                            />
+                            <FieldCheckbox
+                              id="contact-pref-inperson"
+                              name="contactPreferences"
+                              value="inperson"
+                              label="🤝 Reunión presencial"
+                            />
+                          </div>
                           <p className={css.consultantHint}>
-                            Si lo marcas, te mandamos un link para agendar videollamada
-                            pre-venta con el consultor que te toque. Es gratis.
+                            Puedes marcar una o varias. Si eliges videollamada te mandamos
+                            el link del scheduler para agendar en los horarios del consultor;
+                            para llamada o presencial el consultor te contacta directo. Es gratis.
                           </p>
                         </div>
                       ) : null

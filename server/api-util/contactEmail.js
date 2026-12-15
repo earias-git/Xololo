@@ -51,31 +51,55 @@ const buildAcademyBlock = ({ academyVideo }) => {
 </div>`;
 };
 
-// XOLOLO 2026-12-11 — PR 5/6: bloque Agendar. Se renderiza SOLO si todas:
-//  · ticket.context.wantsConsultant === true (el prospecto lo pidió)
+// XOLOLO 2026-12-11 / 2026-12-14 — PR 5/6 + modalidades.
+// Bloque "cómo te contactamos" en el ack email. Se renderiza SOLO si:
+//  · ticket.context.wantsConsultant === true
 //  · ticket.context.topic ∈ SELLER_PROSPECT_TOPICS
-//  · ticket.assignedTo existe (motor asignó consultor)
-//  · ticket.token existe (para gatear el scheduler propio)
-// Si falta alguna, no se incluye.
+//  · ticket.assignedTo existe
+//  · ticket.token existe
 //
-// PR 6 cambió el destino del CTA: ahora apunta al scheduler propio de
-// Xololo (/contacto/agendar/:token), no al Calendly del consultor. El
-// snapshot `calendlyUrl` en assignedTo queda como fallback informativo
-// pero el ack email ya no lo usa como link.
+// Si el prospecto eligió videollamada, va un CTA al scheduler propio.
+// Si eligió llamada o presencial, va un aviso que el consultor lo
+// contactará por esa vía (sin CTA). Si eligió varias, van todos los
+// bloques que apliquen.
+const PREF_LABELS = {
+  call: 'Llamada telefónica',
+  video: 'Videollamada',
+  inperson: 'Reunión presencial',
+};
+
 const buildCalendlyBlock = ({ ticket }) => {
   if (!ticket?.context?.wantsConsultant) return '';
   if (!isSellerProspectTopic(ticket?.context?.topic)) return '';
   if (!ticket?.assignedTo) return '';
   if (!ticket?.token) return '';
-  const url = `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(ticket.token)}`;
+  const prefs = Array.isArray(ticket?.context?.contactPreferences)
+    ? ticket.context.contactPreferences
+    : [];
+  // Compat: tickets antiguos sin contactPreferences — asumir videollamada.
+  const effectivePrefs = prefs.length > 0 ? prefs : ['video'];
   const consultantName = ticket?.assignedTo?.name || 'un consultor Xololo';
-  return `
+  const url = `${MARKETPLACE_ROOT_URL}/contacto/agendar/${encodeURIComponent(ticket.token)}`;
+  const blocks = [];
+  if (effectivePrefs.includes('video')) {
+    blocks.push(`
 <div style="margin-top:18px;padding:16px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:8px">
   <div style="font-size:12px;color:#1d4ed8;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">Videollamada pre-venta</div>
-  <div style="font-size:15px;font-weight:600;color:#111827;margin-bottom:4px">Agenda tu llamada con ${esc(consultantName)}</div>
+  <div style="font-size:15px;font-weight:600;color:#111827;margin-bottom:4px">Agenda tu videollamada con ${esc(consultantName)}</div>
   <div style="font-size:13px;color:#374151;margin-bottom:12px">Elige un horario que te acomode. Nos conectamos por video, te mostramos cómo funciona Xololo para vendedores y resolvemos tus dudas antes de que publiques.</div>
   <a href="${esc(url)}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600">Agendar videollamada</a>
-</div>`;
+</div>`);
+  }
+  const nonVideo = effectivePrefs.filter(p => p !== 'video' && PREF_LABELS[p]);
+  if (nonVideo.length > 0) {
+    const list = nonVideo.map(p => PREF_LABELS[p].toLowerCase()).join(' o ');
+    blocks.push(`
+<div style="margin-top:12px;padding:14px 16px;background:#f0f9ff;border:1px solid #bae6fd;border-radius:8px">
+  <div style="font-size:12px;color:#0369a1;text-transform:uppercase;letter-spacing:0.4px;margin-bottom:6px">Contacto directo</div>
+  <div style="font-size:14px;color:#111827">Pediste que te contactemos por <strong>${esc(list)}</strong>. ${esc(consultantName)} te escribirá o llamará en las próximas horas hábiles para coordinar.</div>
+</div>`);
+  }
+  return blocks.join('\n');
 };
 
 const buildAckHtml = ({ ticket, academyVideo }) => {
@@ -239,8 +263,14 @@ const buildConsultantHtml = ({ ticket, inboxUrl }) => {
   const topic = topicLabel(ticket.context?.topic);
   const wantsCall =
     ticket?.context?.wantsConsultant && isSellerProspectTopic(ticket?.context?.topic);
+  const prefs = Array.isArray(ticket?.context?.contactPreferences)
+    ? ticket.context.contactPreferences.filter(p => PREF_LABELS[p])
+    : [];
+  const prefsHuman = prefs.length > 0
+    ? prefs.map(p => PREF_LABELS[p]).join(', ')
+    : 'videollamada (sin modalidad explícita)';
   const callBadge = wantsCall
-    ? `<p style="margin-top:10px;padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:13px">El prospecto pidió <strong>videollamada pre-venta</strong>. Le enviamos el link del scheduler Xololo para que elija un slot de tus horarios. La reserva caerá en tu agenda como <strong>Google Meet</strong> si conectaste Google Calendar en <code>/ops/consultor → Mi perfil</code>; si no, como Jitsi. Define o actualiza tus horarios en <code>/ops/consultor → Mi perfil → Configurar mis horarios</code>.</p>`
+    ? `<p style="margin-top:10px;padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:13px">El prospecto pidió contacto pre-venta — modalidad(es): <strong>${esc(prefsHuman)}</strong>.<br/><br/>${prefs.includes('video') || prefs.length === 0 ? `Para videollamada: le enviamos el link del scheduler Xololo. La reserva caerá en tu agenda como <strong>Google Meet</strong> si conectaste Google Calendar en <code>/ops/consultor → Mi perfil</code>; si no, como Jitsi. Define o actualiza tus horarios en <code>/ops/consultor → Mi perfil → Configurar mis horarios</code>.` : ''}${prefs.filter(p => p !== 'video').length > 0 ? `<br/><br/>Para ${esc(prefs.filter(p => p !== 'video').map(p => PREF_LABELS[p].toLowerCase()).join(' / '))}: contáctalo tú directo por email o teléfono — todavía no armamos tracking de ese hilo en el CRM.` : ''}</p>`
     : '';
   return `
 <p>Te asignaron un lead en Xololo CRM.</p>

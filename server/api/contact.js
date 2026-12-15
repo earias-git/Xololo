@@ -86,13 +86,39 @@ const sanitizeInput = body => {
   // PR 5: checkbox pre-venta. true solo si el prospecto lo marcó en el
   // form; el gate de "¿aplica?" (topic seller-prospect) corre aparte.
   const wantsConsultant = body?.wantsConsultant === true;
-  return { name, email, phone, state, topic, message, communityHint, wantsConsultant };
+  // XOLOLO 2026-12-14 — modalidades elegidas por el prospecto. Array
+  // whitelisted: call, video, inperson. Si viene cualquier otra se
+  // ignora silenciosamente. wantsConsultant queda true si hay al menos
+  // una pref (el cliente ya lo manda así, pero re-derivamos por si acaso).
+  const ALLOWED_PREFS = new Set(['call', 'video', 'inperson']);
+  const rawPrefs = Array.isArray(body?.contactPreferences) ? body.contactPreferences : [];
+  const contactPreferences = Array.from(
+    new Set(rawPrefs.filter(p => typeof p === 'string' && ALLOWED_PREFS.has(p)))
+  );
+  return {
+    name,
+    email,
+    phone,
+    state,
+    topic,
+    message,
+    communityHint,
+    wantsConsultant: wantsConsultant || contactPreferences.length > 0,
+    contactPreferences,
+  };
 };
+
+// XOLOLO 2026-12-14 — teléfono requerido. Aceptamos "+52 10digits" o
+// simplemente 10 dígitos; cualquier otro formato se rechaza.
+const PHONE_MX_RE = /^(\+52\s?)?\d{10}$/;
 
 const validate = input => {
   if (!input.name) return 'name_required';
   if (!input.email) return 'email_required';
   if (!isEmail(input.email)) return 'email_invalid';
+  if (!input.phone) return 'phone_required';
+  if (!PHONE_MX_RE.test(String(input.phone).replace(/\s+/g, ' ').trim()))
+    return 'phone_invalid';
   if (!input.message || input.message.length < 5) return 'message_too_short';
   if (input.state && !MX_STATES.has(input.state)) return 'state_invalid';
   if (input.topic && !TOPIC_LABELS[input.topic]) return 'topic_invalid';
@@ -125,6 +151,7 @@ const submit = async (req, res) => {
         topic: input.topic || 'otro',
         communityHint: input.communityHint || null,
         wantsConsultant: input.wantsConsultant,
+        contactPreferences: input.contactPreferences || [],
       },
       message: input.message,
       assignedTo: null,

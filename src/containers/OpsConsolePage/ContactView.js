@@ -272,7 +272,14 @@ const TicketsTab = () => {
               )}
               {t.context?.wantsConsultant ? (
                 <div style={{ marginTop: 4, fontSize: 10, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.3 }}>
-                  Pidió videollamada
+                  {(() => {
+                    const prefs = Array.isArray(t.context?.contactPreferences)
+                      ? t.context.contactPreferences
+                      : [];
+                    const labels = { call: '📞 Llamada', video: '🎥 Video', inperson: '🤝 Presencial' };
+                    if (prefs.length === 0) return 'Pidió contacto';
+                    return prefs.map(p => labels[p] || p).join(' · ');
+                  })()}
                 </div>
               ) : null}
             </button>
@@ -380,23 +387,46 @@ const TicketsTab = () => {
                 </div>
               </div>
             ) : detail.ticket.context?.wantsConsultant ? (
-              <div
-                style={{
-                  marginTop: 14,
-                  padding: 10,
-                  background: '#eff6ff',
-                  border: '1px solid #bfdbfe',
-                  borderRadius: 6,
-                  fontSize: 13,
-                }}
-              >
-                <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
-                  Videollamada pre-venta
-                </div>
-                <div style={{ fontWeight: 600, color: '#111827' }}>
-                  El prospecto recibió el link del scheduler Xololo. Aún no agenda.
-                </div>
-              </div>
+              (() => {
+                const prefs = Array.isArray(detail.ticket.context?.contactPreferences)
+                  ? detail.ticket.context.contactPreferences
+                  : [];
+                const labels = { call: '📞 Llamada telefónica', video: '🎥 Videollamada', inperson: '🤝 Reunión presencial' };
+                const prefsHuman = prefs.length > 0
+                  ? prefs.map(p => labels[p] || p).join(' · ')
+                  : '🎥 Videollamada (default)';
+                const hasVideo = prefs.length === 0 || prefs.includes('video');
+                const nonVideo = prefs.filter(p => p !== 'video');
+                return (
+                  <div
+                    style={{
+                      marginTop: 14,
+                      padding: 10,
+                      background: '#eff6ff',
+                      border: '1px solid #bfdbfe',
+                      borderRadius: 6,
+                      fontSize: 13,
+                    }}
+                  >
+                    <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
+                      Contacto pre-venta
+                    </div>
+                    <div style={{ fontWeight: 600, color: '#111827', marginBottom: 6 }}>
+                      Modalidad(es): {prefsHuman}
+                    </div>
+                    {hasVideo ? (
+                      <div style={{ color: '#374151' }}>
+                        → Le enviamos el link del scheduler Xololo. Aún no agenda.
+                      </div>
+                    ) : null}
+                    {nonVideo.length > 0 ? (
+                      <div style={{ color: '#374151', marginTop: 4 }}>
+                        → Consultor debe contactar directo por {nonVideo.map(p => (labels[p] || p).toLowerCase()).join(' o ')}.
+                      </div>
+                    ) : null}
+                  </div>
+                );
+              })()
             ) : null}
 
             {/* XOLOLO 2026-12-11 — PR 4: recurso de Xololo Academy enviado */}
