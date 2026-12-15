@@ -725,11 +725,48 @@ const classifyRenewal = ({ snapshot, lastTicketAt }) => {
   const daysSinceLastTicket = lastTicketAt
     ? Math.round((now - new Date(lastTicketAt).getTime()) / MS_DAY)
     : null;
-  // Oportunidad: banda !== healthy && (sin ticket o último ticket >30 días)
+
+  // XOLOLO 2026-12-15 — PR 16c follow-up: etiquetas de oportunidad
+  // transversales (no son renovación, son upsell/conversión):
+  //
+  //   casual_to_plan     — seller casual_reseller (SM ocasional).
+  //                        Oportunidad: subirlo a plan Starter si
+  //                        empieza a vender en volumen.
+  //   monthly_to_annual  — seller con plan activo pagando mensual.
+  //                        Oportunidad: convertir a anual (mejor retención
+  //                        y descuento efectivo).
+  //   starter_to_enterprise — seller Starter con suscripción activa.
+  //                           Oportunidad: upgrade a Empresarial
+  //                           (colaboradores + comisión menor).
+  //
+  // Un seller puede tener 0..N etiquetas; algunas aplican junto con el
+  // badge de renovación.
+  const opportunityTags = [];
+  const activeSub = status === 'active' || status === 'trialing' || status === 'past_due';
+  if (snapshot?.sellerMode === 'casual_reseller') {
+    opportunityTags.push('casual_to_plan');
+  }
+  if (activeSub && sub?.plan === 'monthly') {
+    opportunityTags.push('monthly_to_annual');
+  }
+  if (activeSub && sub?.tier === 'starter') {
+    opportunityTags.push('starter_to_enterprise');
+  }
+
+  // isOpportunity queda como el signal "contactar YA" (incluye renovación
+  // + cualquier upsell + falta de contacto reciente).
+  const hasUpsellTag = opportunityTags.length > 0;
   const isOpportunity =
-    band !== 'healthy' &&
+    (band !== 'healthy' || hasUpsellTag) &&
     (daysSinceLastTicket == null || daysSinceLastTicket > 30);
-  return { band, daysToRenewal, daysSinceLastTicket, isOpportunity };
+
+  return {
+    band,
+    daysToRenewal,
+    daysSinceLastTicket,
+    opportunityTags,
+    isOpportunity,
+  };
 };
 
 const listMyPortfolio = async (req, res) => {

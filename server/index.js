@@ -447,6 +447,17 @@ const server = app.listen(PORT, () => {
     } catch (e) {
       console.error('[xololo] verified-badge-sync job failed to start:', e.message); // eslint-disable-line no-console
     }
+
+    // XOLOLO 2026-12-15 — PR 16c: digest semanal al consultor (lunes 8am CDMX).
+    // Gated por env CONSULTANT_WEEKLY_DIGEST_ENABLED=true dentro del job.
+    try {
+      // eslint-disable-next-line global-require
+      const consultantWeeklyDigest = require('./jobs/consultant-weekly-digest');
+      consultantWeeklyDigest.start();
+      console.log('[xololo] consultant-weekly-digest job scheduled'); // eslint-disable-line no-console
+    } catch (e) {
+      console.error('[xololo] consultant-weekly-digest job failed to start:', e.message); // eslint-disable-line no-console
+    }
   }
 });
 

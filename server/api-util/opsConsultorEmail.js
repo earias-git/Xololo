@@ -391,8 +391,143 @@ const sendSellerAssignedNotification = async ({
   }
 };
 
+// XOLOLO 2026-12-15 — PR 16c: digest semanal al consultor con sus
+// oportunidades agrupadas por tipo (pre-renovación + upsell tags).
+const TAG_HINT = {
+  casual_to_plan: '🥛 SM ocasional — suena a volumen pa plan Starter',
+  monthly_to_annual: '📆 Paga mensual — convertir a anual',
+  starter_to_enterprise: '🚀 Starter activo — upgrade a Empresarial',
+};
+const BAND_HINT = {
+  past_due: '⚠️ Vencido · atrasado',
+  expired: '⚠️ Plan vencido',
+  due_soon: '🔥 Vence en <14 días',
+  upcoming: '🟡 Vence en 15–30 días',
+};
+
+const sendConsultantWeeklyDigest = async ({ consultant, opportunities, portfolioTotal }) => {
+  const to = consultant?.email;
+  if (!to) return { ok: false, reason: 'no_consultant_email' };
+  if (!opportunities?.length) return { ok: false, reason: 'no_opportunities' };
+  const apiKey = process.env.RESEND_API_KEY;
+  const fromName = process.env.EMAIL_FROM_NAME || 'Xololo';
+  const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@xololo.mx';
+
+  const first = (consultant?.displayName || '').split(/\s+/)[0] || 'consultor';
+  const subject = `Tu digest semanal · ${opportunities.length} oportunidad${opportunities.length === 1 ? '' : 'es'} en tu cartera`;
+  const portfolioUrl = `${MARKETPLACE_ROOT_URL}/ops/consultor`;
+
+  const rows = opportunities
+    .slice(0, 30)
+    .map(o => {
+      const s = o.snapshot || {};
+      const r = o.renewal || {};
+      const sellerName = esc(s.displayName || o.sellerUserId.slice(0, 8));
+      const sellerLink = `${MARKETPLACE_ROOT_URL}/ops/users/${encodeURIComponent(o.sellerUserId)}`;
+      const bandCell = BAND_HINT[r.band] || '';
+      const tagsCell = (r.opportunityTags || [])
+        .map(t => TAG_HINT[t] || t)
+        .join('<br/>');
+      const contactCell = r.daysSinceLastTicket == null
+        ? 'sin contacto'
+        : r.daysSinceLastTicket === 0
+        ? 'hoy'
+        : `hace ${r.daysSinceLastTicket}d`;
+      return `<tr>
+        <td style="padding:6px 10px;border-bottom:1px solid #f1f5f9"><a href="${esc(sellerLink)}">${sellerName}</a><br/><span style="font-size:11px;color:#6b7280">${esc(s.email || '')}</span></td>
+        <td style="padding:6px 10px;border-bottom:1px solid #f1f5f9;font-size:12px">${bandCell}${bandCell && tagsCell ? '<br/>' : ''}${tagsCell}</td>
+        <td style="padding:6px 10px;border-bottom:1px solid #f1f5f9;font-size:12px;color:#6b7280">${contactCell}</td>
+      </tr>`;
+    })
+    .join('');
+
+  const htmlInner = `
+<p>Hola ${esc(first)},</p>
+<p>Este es tu resumen semanal de la cartera. Tienes <strong>${opportunities.length} oportunidad${opportunities.length === 1 ? '' : 'es'}</strong> ${portfolioTotal ? `en una cartera de ${portfolioTotal} sellers` : ''}. Un call corto esta semana puede desbloquear renovaciones y upsell.</p>
+<table style="border-collapse:collapse;font-size:14px;width:100%;margin-top:12px">
+  <thead>
+    <tr style="background:#f9fafb">
+      <th style="text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb">Seller</th>
+      <th style="text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb">Oportunidad</th>
+      <th style="text-align:left;padding:8px 10px;border-bottom:1px solid #e5e7eb">Último contacto</th>
+    </tr>
+  </thead>
+  <tbody>${rows}</tbody>
+</table>
+${opportunities.length > 30 ? `<p style="margin-top:8px;color:#6b7280;font-size:13px">… y ${opportunities.length - 30} más en tu cartera.</p>` : ''}
+<div style="margin-top:18px">
+  <a href="${esc(portfolioUrl)}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600">Abrir mi cartera</a>
+</div>
+<p style="margin-top:16px;color:#6b7280;font-size:12px">Te lo mandamos los lunes. Si no quieres recibirlo avisa a tu lead o deshabilita <code>CONSULTANT_WEEKLY_DIGEST_ENABLED</code> en el servidor.</p>
+`;
+
+  const html = renderEmailHtml({
+    actor: 'seller',
+    seller: null,
+    title: subject,
+    bodyHtml: htmlInner,
+    bodyText: null,
+    cta: null,
+  });
+
+  const bodyText =
+    `Digest semanal · ${opportunities.length} oportunidades\n\n` +
+    opportunities
+      .slice(0, 30)
+      .map(o => {
+        const s = o.snapshot || {};
+        const r = o.renewal || {};
+        const parts = [
+          s.displayName || o.sellerUserId.slice(0, 8),
+          BAND_HINT[r.band] || '',
+          ...(r.opportunityTags || []).map(t => TAG_HINT[t] || t),
+        ].filter(Boolean);
+        return `· ${parts.join(' · ')}`;
+      })
+      .join('\n') +
+    `\n\nMi cartera: ${portfolioUrl}`;
+
+  if (!apiKey) {
+    // eslint-disable-next-line no-console
+    console.log(
+      `[opsConsultorEmail.weeklyDigest] → ${to} · ${opportunities.length} oportunidades (LOG ONLY)`
+    );
+    return { ok: true, sent: false, mode: 'log_only', to };
+  }
+
+  try {
+    const res = await fetch(RESEND_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromAddress}>`,
+        to,
+        subject,
+        html,
+        text: bodyText,
+        reply_to: process.env.EMAIL_REPLY_TO || fromAddress,
+      }),
+    });
+    if (!res.ok) {
+      // eslint-disable-next-line no-console
+      console.warn(`[opsConsultorEmail.weeklyDigest] resend status ${res.status}`);
+      return { ok: false, reason: 'resend_failed', status: res.status };
+    }
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, sent: true, id: data.id };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[opsConsultorEmail.weeklyDigest]', e?.message);
+    return { ok: false, reason: 'network_error' };
+  }
+};
+
 module.exports = {
   sendProspectOutreach,
   sendConvertedNotification,
   sendSellerAssignedNotification,
+  sendConsultantWeeklyDigest,
 };

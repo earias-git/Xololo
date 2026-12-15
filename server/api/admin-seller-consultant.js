@@ -241,6 +241,32 @@ const listActiveConsultants = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------
+// POST /api/admin/consultants/weekly-digest/run
+// ---------------------------------------------------------------------
+// Dispara ad-hoc el batch del digest semanal (útil para testing sin
+// esperar lunes 8am). Respeta la gate env CONSULTANT_WEEKLY_DIGEST_ENABLED
+// solo si dry=false; con dry=true mandamos aunque esté apagado para
+// probar el flujo.
+const runWeeklyDigestNow = async (req, res) => {
+  try {
+    const dry = req.query.dry === 'true' || req.body?.dry === true;
+    if (!dry && process.env.CONSULTANT_WEEKLY_DIGEST_ENABLED !== 'true') {
+      return res.status(400).json({
+        error: 'digest_disabled',
+        hint: 'Set CONSULTANT_WEEKLY_DIGEST_ENABLED=true or pass dry=true to force run.',
+      });
+    }
+    const job = require('../jobs/consultant-weekly-digest');
+    const result = await job.runBatch();
+    return res.json({ ok: true, result });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-seller-consultant.weeklyDigest]', e?.message);
+    return res.status(500).json({ error: 'server_error', detail: e?.message });
+  }
+};
+
 module.exports = {
   getAssignment,
   postAssignment,
@@ -248,4 +274,5 @@ module.exports = {
   getPortfolio,
   getHistoryBySeller,
   listActiveConsultants,
+  runWeeklyDigestNow,
 };

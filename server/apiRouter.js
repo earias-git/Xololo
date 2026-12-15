@@ -904,6 +904,12 @@ router.get(
   adminAuth.requireOperator({ requireMfa: false }),
   adminSellerConsultant.getHistoryBySeller
 );
+router.post(
+  '/admin/consultants/weekly-digest/run',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminSellerConsultant.runWeeklyDigestNow
+);
 
 // XOLOLO 2026-12-11 — PR 13: actividad de sellers del consultor.
 router.get(

@@ -1288,13 +1288,39 @@ const ConsultorView = ({ onBack }) => {
 };
 
 // XOLOLO 2026-12-15 — PR 16b + 16c: Mi cartera (sellers asignados +
-// convertidos) con badge de pre-renovación.
+// convertidos) con badge de pre-renovación y upsell.
 const RENEWAL_BAND = {
   past_due: { label: 'Vencido · atrasado', bg: '#fee2e2', fg: '#991b1b', border: '#fca5a5' },
   expired: { label: 'Plan vencido', bg: '#fef3c7', fg: '#92400e', border: '#fcd34d' },
   due_soon: { label: 'Vence < 14 días', bg: '#fed7aa', fg: '#9a3412', border: '#fdba74' },
   upcoming: { label: 'Vence 15–30 días', bg: '#fef3c7', fg: '#854d0e', border: '#fde68a' },
   healthy: { label: 'Al día', bg: '#dcfce7', fg: '#166534', border: '#86efac' },
+};
+
+// Etiquetas de upsell transversales (pueden coexistir con renovación).
+const OPPORTUNITY_TAG = {
+  casual_to_plan: {
+    label: 'SM ocasional',
+    hint: 'Casual reseller — oportunidad de subir a plan Starter si vende volumen',
+    // "crema" pedida por earias
+    bg: '#fdf6e3',
+    fg: '#78350f',
+    border: '#fde68a',
+  },
+  monthly_to_annual: {
+    label: 'Pasar a anual',
+    hint: 'Paga mensual — oportunidad de convertir a plan anual',
+    bg: '#dbeafe',
+    fg: '#1e3a8a',
+    border: '#93c5fd',
+  },
+  starter_to_enterprise: {
+    label: 'Pasar a Empresarial',
+    hint: 'Starter activo — oportunidad de upgrade a Empresarial',
+    bg: '#ede9fe',
+    fg: '#5b21b6',
+    border: '#c4b5fd',
+  },
 };
 
 const PortfolioTab = () => {
@@ -1339,8 +1365,21 @@ const PortfolioTab = () => {
   const visible = state.items.filter(r => {
     if (filter === 'all') return true;
     if (filter === 'opportunities') return r.renewal?.isOpportunity;
+    if (filter.startsWith('tag:')) {
+      const tag = filter.slice(4);
+      return (r.renewal?.opportunityTags || []).includes(tag);
+    }
     return r.renewal?.band === filter;
   });
+
+  // Totales por etiqueta de upsell (derivado en cliente para no
+  // sobrecargar la respuesta server).
+  const tagCounts = state.items.reduce((acc, r) => {
+    (r.renewal?.opportunityTags || []).forEach(t => {
+      acc[t] = (acc[t] || 0) + 1;
+    });
+    return acc;
+  }, {});
 
   return (
     <div>
@@ -1385,7 +1424,7 @@ const PortfolioTab = () => {
       ) : null}
 
       {/* Barra de filtros por banda */}
-      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 8 }}>
         {[
           { key: 'all', label: `Todos (${state.items.length})` },
           { key: 'past_due', label: `Vencidos (${state.totalsByBand.past_due || 0})`, hideIfZero: true },
@@ -1414,6 +1453,38 @@ const PortfolioTab = () => {
           ))}
       </div>
 
+      {/* Barra de filtros por etiqueta de upsell */}
+      {Object.keys(tagCounts).length > 0 ? (
+        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+          <span style={{ fontSize: 11, color: '#6b7280', alignSelf: 'center' }}>Upsell:</span>
+          {Object.entries(tagCounts).map(([tag, count]) => {
+            const cfg = OPPORTUNITY_TAG[tag];
+            if (!cfg) return null;
+            const key = `tag:${tag}`;
+            const active = filter === key;
+            return (
+              <button
+                key={tag}
+                type="button"
+                onClick={() => setFilter(active ? 'all' : key)}
+                title={cfg.hint}
+                style={{
+                  padding: '4px 10px',
+                  background: active ? cfg.fg : cfg.bg,
+                  color: active ? '#fff' : cfg.fg,
+                  border: `1px solid ${cfg.border}`,
+                  borderRadius: 999,
+                  fontSize: 12,
+                  cursor: 'pointer',
+                }}
+              >
+                {cfg.label} ({count})
+              </button>
+            );
+          })}
+        </div>
+      ) : null}
+
       <div style={{ marginBottom: 12, fontSize: 13, color: '#6b7280' }}>
         {visible.length} seller{visible.length === 1 ? '' : 's'}
         {filter !== 'all' ? ' filtrado' + (visible.length === 1 ? '' : 's') : ''} / {state.items.length} en tu cartera
@@ -1426,8 +1497,8 @@ const PortfolioTab = () => {
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Tipo</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Plan</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Renovación</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Oportunidad</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Último contacto</th>
-              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Origen</th>
             </tr>
           </thead>
           <tbody>
@@ -1494,15 +1565,46 @@ const PortfolioTab = () => {
                       </div>
                     ) : null}
                   </td>
+                  <td style={{ padding: '8px 10px' }}>
+                    {(r.opportunityTags || []).length === 0 ? (
+                      <span style={{ fontSize: 11, color: '#9ca3af' }}>—</span>
+                    ) : (
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 3 }}>
+                        {r.opportunityTags.map(tag => {
+                          const cfg = OPPORTUNITY_TAG[tag];
+                          if (!cfg) return null;
+                          return (
+                            <span
+                              key={tag}
+                              title={cfg.hint}
+                              style={{
+                                padding: '2px 8px',
+                                borderRadius: 3,
+                                background: cfg.bg,
+                                color: cfg.fg,
+                                border: `1px solid ${cfg.border}`,
+                                fontSize: 10,
+                                fontWeight: 600,
+                                whiteSpace: 'nowrap',
+                                width: 'fit-content',
+                              }}
+                            >
+                              {cfg.label}
+                            </span>
+                          );
+                        })}
+                      </div>
+                    )}
+                  </td>
                   <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
                     {r.daysSinceLastTicket == null
                       ? 'Sin contacto'
                       : r.daysSinceLastTicket === 0
                       ? 'Hoy'
                       : `hace ${r.daysSinceLastTicket}d`}
-                  </td>
-                  <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
-                    {sourceLabel(row.source || [])}
+                    <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2 }}>
+                      {sourceLabel(row.source || [])}
+                    </div>
                   </td>
                 </tr>
               );

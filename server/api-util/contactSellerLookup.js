@@ -29,7 +29,11 @@ const toSellerSnapshot = user => {
     subscription: subscription
       ? {
           status: subscription.status || null,
-          tier: subscription.tier || subscription.plan || null,
+          tier: subscription.tier || null,
+          // XOLOLO 2026-12-15 — PR 16c follow-up: necesitamos plan
+          // (billing cycle) separado del tier para detectar la
+          // oportunidad "pasar a anual".
+          plan: subscription.plan || null,
           currentPeriodEnd: subscription.currentPeriodEnd || null,
         }
       : null,
