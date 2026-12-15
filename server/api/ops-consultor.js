@@ -686,6 +686,64 @@ const googleDisconnect = async (req, res) => {
   }
 };
 
+// XOLOLO 2026-12-15 — PR 16b: cartera del consultor (sellers asignados
+// explícitamente + sellers convertidos por él). Unión dedup por userId.
+const {
+  listSellersByConsultant,
+} = require('../api-util/sellerConsultantAssignment');
+
+const listMyPortfolio = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const [explicit, tickets] = await Promise.all([
+      listSellersByConsultant(consultant.userId),
+      listTicketsByConsultantUserId(consultant.userId),
+    ]);
+    const bySellerUserId = new Map();
+    // Fuente 1: asignación explícita (metadata del seller).
+    for (const row of explicit) {
+      if (!row?.sellerUserId) continue;
+      bySellerUserId.set(row.sellerUserId, {
+        sellerUserId: row.sellerUserId,
+        source: ['explicit'],
+        assignedAt: row.assignedAt || null,
+        assignedBy: row.assignedBy || null,
+        assignmentType: row.assignmentType || 'manual',
+        snapshot: row.sellerSnapshot || null,
+      });
+    }
+    // Fuente 2: tickets convertidos (convertedToSellerId).
+    for (const t of tickets) {
+      const sid = t.convertedToSellerId;
+      if (!sid) continue;
+      const prev = bySellerUserId.get(sid);
+      if (prev) {
+        if (!prev.source.includes('converted')) prev.source.push('converted');
+        prev.lastTicketAt = prev.lastTicketAt || t.createdAt || null;
+      } else {
+        bySellerUserId.set(sid, {
+          sellerUserId: sid,
+          source: ['converted'],
+          assignedAt: t.convertedAt || t.createdAt || null,
+          assignedBy: 'auto_link',
+          assignmentType: 'auto',
+          snapshot: t.linkedSeller || null,
+          lastTicketAt: t.createdAt || null,
+        });
+      }
+    }
+    const items = Array.from(bySellerUserId.values()).sort(
+      (a, b) => new Date(b.assignedAt || 0) - new Date(a.assignedAt || 0)
+    );
+    return res.json({ ok: true, items, total: items.length });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.listMyPortfolio]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
@@ -697,6 +755,7 @@ module.exports = {
   addNote,
   linkUser,
   listSellersActivity,
+  listMyPortfolio,
   getMyAvailability,
   putMyAvailability,
   googleStatus,

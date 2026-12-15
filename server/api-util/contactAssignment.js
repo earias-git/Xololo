@@ -130,7 +130,28 @@ const chooseConsultantForTicket = async (ticket, { poolOverride } = {}) => {
   const pool = poolOverride || (await listConsultants({ onlyActive: true }));
   if (!pool.length) return { consultant: null, reason: 'no_active_consultants' };
 
-  // PR 14: regla 0 — stickiness por userId Sharetribe.
+  // XOLOLO 2026-12-15 — PR 16b: regla 0 — asignación explícita seller→consultor.
+  // Si el ticket trae linkedSeller y ese seller tiene consultor asignado
+  // en metadata.xololoConsultant, respetamos. Es más fuerte que stickiness
+  // (que solo mira tickets previos). Permite que super admin override
+  // manualmente desde /ops/users/:userId.
+  const sellerUserId = ticket?.linkedSeller?.userId || ticket?.requester?.userId;
+  if (sellerUserId) {
+    try {
+      const { getAssignedConsultant } = require('./sellerConsultantAssignment');
+      const explicit = await getAssignedConsultant(sellerUserId);
+      if (explicit?.userId) {
+        const match = pool.find(c => c.userId === explicit.userId);
+        if (match) return { consultant: match, reason: 'explicit_portfolio' };
+      }
+    } catch (e) {
+      // eslint-disable-next-line no-console
+      console.warn('[contactAssignment.explicit]', e?.message);
+    }
+  }
+
+  // PR 14: regla 1 — stickiness por userId Sharetribe (último consultor
+  // que atendió al mismo user).
   const byUserId = await chooseByUserId(ticket, pool);
   if (byUserId) return { consultant: byUserId, reason: 'stickiness_user' };
 

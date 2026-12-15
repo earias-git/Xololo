@@ -3,6 +3,11 @@ import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { apiBaseUrl } from '../../util/api';
 
 import css from './UsersView.module.css';
+// XOLOLO 2026-12-15 — PR 16b: secciones CRM (consultor asignado + historial).
+import {
+  ConsultantAssignmentSection,
+  CrmHistorySection,
+} from './UserDrawerCRMSections';
 
 // XOLOLO OPS Users 360 · Fase A — drawer drilldown de un user.
 // Tabs: Resumen · Catálogo · Moderación. Membresía / Transacciones /
@@ -297,6 +302,10 @@ const SummaryTab = ({ data }) => {
           <p className={css.muted}>Sin suscripción activa.</p>
         )}
       </section>
+
+      {/* XOLOLO 2026-12-15 — PR 16b: cartera + historial CRM */}
+      <ConsultantAssignmentSection userId={userId} />
+      <CrmHistorySection userId={userId} />
 
       <section className={css.section}>
         <h3 className={css.sectionTitle}>Documentos legales</h3>

@@ -1243,10 +1243,11 @@ const ConsultorView = ({ onBack }) => {
         />
       </div>
 
-      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e5e7eb', marginBottom: 20 }}>
+      <div style={{ display: 'flex', gap: 8, borderBottom: '1px solid #e5e7eb', marginBottom: 20, flexWrap: 'wrap' }}>
         {[
           { key: 'prospects', label: `Prospectos (${tickets.length})` },
-          { key: 'sellers', label: `Sellers (${sellerTickets.length})` },
+          { key: 'portfolio', label: 'Mi cartera' },
+          { key: 'sellers', label: `Actividad sellers (${sellerTickets.length})` },
           { key: 'perfil', label: 'Mi perfil' },
         ].map(t => (
           <button
@@ -1275,11 +1276,113 @@ const ConsultorView = ({ onBack }) => {
           staleThresholdDays={staleThresholdDays}
           reload={load}
         />
+      ) : tab === 'portfolio' ? (
+        <PortfolioTab />
       ) : tab === 'sellers' ? (
         <SellersActivityTab sellerTickets={sellerTickets} />
       ) : (
         <PerfilTab consultant={state.consultant} reload={load} />
       )}
+    </div>
+  );
+};
+
+// XOLOLO 2026-12-15 — PR 16b: Mi cartera (sellers asignados + convertidos).
+const PortfolioTab = () => {
+  const [state, setState] = useState({ loading: true, items: [] });
+
+  useEffect(() => {
+    setState({ loading: true, items: [] });
+    fetch(`${apiBaseUrl()}/api/ops/consultor/portfolio`, { credentials: 'include' })
+      .then(r => r.json().catch(() => ({})))
+      .then(d => setState({ loading: false, items: d?.items || [] }));
+  }, []);
+
+  if (state.loading) return <p>Cargando cartera…</p>;
+  if (!state.items.length) {
+    return (
+      <div style={{ padding: 24, background: '#f9fafb', borderRadius: 8, textAlign: 'center' }}>
+        <p style={{ margin: 0, color: '#6b7280' }}>
+          Aún no tienes sellers en tu cartera. Los sellers aparecen aquí cuando:
+        </p>
+        <ul style={{ margin: '12px auto', textAlign: 'left', maxWidth: 440, color: '#6b7280', fontSize: 13 }}>
+          <li>Un super admin te los asigna desde /ops/users</li>
+          <li>Un prospecto tuyo convierte en seller (auto-link)</li>
+        </ul>
+      </div>
+    );
+  }
+
+  const sourceLabel = sources => {
+    if (sources.includes('explicit') && sources.includes('converted')) return 'Asignado + convertido';
+    if (sources.includes('explicit')) return 'Asignado';
+    return 'Convertido';
+  };
+
+  return (
+    <div>
+      <div style={{ marginBottom: 12, fontSize: 13, color: '#6b7280' }}>
+        {state.items.length} seller{state.items.length === 1 ? '' : 's'} en tu cartera
+      </div>
+      <div style={{ overflowX: 'auto' }}>
+        <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
+          <thead>
+            <tr style={{ background: '#f9fafb', borderBottom: '1px solid #e5e7eb' }}>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Seller</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Tipo</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Plan</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Verified</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Origen</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Desde</th>
+            </tr>
+          </thead>
+          <tbody>
+            {state.items.map(row => {
+              const s = row.snapshot || {};
+              return (
+                <tr key={row.sellerUserId} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                  <td style={{ padding: '8px 10px' }}>
+                    <strong>{s.displayName || row.sellerUserId}</strong>
+                    {s.email ? (
+                      <div style={{ fontSize: 11, color: '#6b7280' }}>{s.email}</div>
+                    ) : null}
+                  </td>
+                  <td style={{ padding: '8px 10px' }}>
+                    <span
+                      style={{
+                        fontSize: 10,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.3,
+                        padding: '2px 7px',
+                        borderRadius: 3,
+                        background: s.sellerMode === 'casual_reseller' ? '#fef3c7' : '#dbeafe',
+                        color: s.sellerMode === 'casual_reseller' ? '#92400e' : '#1e40af',
+                      }}
+                    >
+                      {s.sellerMode === 'casual_reseller' ? 'Casual' : 'Seller'}
+                    </span>
+                  </td>
+                  <td style={{ padding: '8px 10px' }}>
+                    {s.subscription?.tier || s.subscription?.status || '—'}
+                  </td>
+                  <td style={{ padding: '8px 10px', color: s.verified ? '#16a34a' : '#9ca3af' }}>
+                    {s.verified ? '✓' : '—'}
+                  </td>
+                  <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
+                    {sourceLabel(row.source || [])}
+                  </td>
+                  <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
+                    {row.assignedAt
+                      ? new Date(row.assignedAt).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
+                      : '—'}
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </table>
+      </div>
     </div>
   );
 };

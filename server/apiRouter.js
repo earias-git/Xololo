@@ -871,11 +871,52 @@ router.get(
   adminCrmCapture.getCrmCapture
 );
 
+// XOLOLO 2026-12-15 — PR 16b: asignación seller↔consultor (super admin).
+const adminSellerConsultant = require('./api/admin-seller-consultant');
+router.get(
+  '/admin/users/:userId/consultant',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminSellerConsultant.getAssignment
+);
+router.post(
+  '/admin/users/:userId/consultant',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminSellerConsultant.postAssignment
+);
+router.delete(
+  '/admin/users/:userId/consultant',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminSellerConsultant.deleteAssignment
+);
+router.get(
+  '/admin/consultants/:userId/portfolio',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminSellerConsultant.getPortfolio
+);
+router.get(
+  '/admin/consultants/active',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminSellerConsultant.listActiveConsultants
+);
+router.get(
+  '/admin/contact/by-seller/:sellerUserId',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminSellerConsultant.getHistoryBySeller
+);
+
 // XOLOLO 2026-12-11 — PR 13: actividad de sellers del consultor.
 router.get(
   '/ops/consultor/sellers-activity',
   adminAuth.requireOperator({ requireMfa: false }),
   opsConsultor.listSellersActivity
+);
+
+// XOLOLO 2026-12-15 — PR 16b: cartera del consultor (explícita + convertidos).
+router.get(
+  '/ops/consultor/portfolio',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.listMyPortfolio
 );
 
 // XOLOLO 2026-12-14 — availability self-service del consultor.
