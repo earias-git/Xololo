@@ -182,6 +182,11 @@ const sendContactAck = async ({ ticket, academyVideo }) => {
   if (!to) return { ok: false, reason: 'no_recipient' };
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const subject = `Recibimos tu mensaje — folio ${folio}`;
+  // XOLOLO 2026-12-14 — DIAG temporal del CTA Agendar para debug bug mail.
+  // eslint-disable-next-line no-console
+  console.log(
+    `[contactEmail.ack DIAG] folio=${folio} wantsConsultant=${ticket?.context?.wantsConsultant} topic=${ticket?.context?.topic} isSellerProspect=${isSellerProspectTopic(ticket?.context?.topic)} hasAssignedTo=${!!ticket?.assignedTo} hasToken=${!!ticket?.token}`
+  );
   const html = buildAckHtml({ ticket, academyVideo });
   const schedulerUrl =
     ticket?.context?.wantsConsultant &&
@@ -234,11 +239,8 @@ const buildConsultantHtml = ({ ticket, inboxUrl }) => {
   const topic = topicLabel(ticket.context?.topic);
   const wantsCall =
     ticket?.context?.wantsConsultant && isSellerProspectTopic(ticket?.context?.topic);
-  const calendlyUrl = ticket?.assignedTo?.calendlyUrl || null;
   const callBadge = wantsCall
-    ? calendlyUrl
-      ? `<p style="margin-top:10px;padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:13px">El prospecto pidió <strong>videollamada pre-venta</strong>. Le mandamos tu Calendly: <a href="${esc(calendlyUrl)}">${esc(calendlyUrl)}</a></p>`
-      : `<p style="margin-top:10px;padding:10px 12px;background:#fef3c7;border:1px solid #fcd34d;border-radius:6px;font-size:13px">El prospecto pidió videollamada pre-venta pero <strong>no tienes Calendly configurado</strong>. Ponlo en /ops/contact → Consultores para no perder el próximo lead.</p>`
+    ? `<p style="margin-top:10px;padding:10px 12px;background:#eff6ff;border:1px solid #bfdbfe;border-radius:6px;font-size:13px">El prospecto pidió <strong>videollamada pre-venta</strong>. Le enviamos el link del scheduler Xololo para que elija un slot de tus horarios. La reserva caerá en tu agenda como <strong>Google Meet</strong> si conectaste Google Calendar en <code>/ops/consultor → Mi perfil</code>; si no, como Jitsi. Define o actualiza tus horarios en <code>/ops/consultor → Mi perfil → Configurar mis horarios</code>.</p>`
     : '';
   return `
 <p>Te asignaron un lead en Xololo CRM.</p>
