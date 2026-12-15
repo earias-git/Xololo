@@ -33,6 +33,7 @@ const {
   buildAssignedTo,
 } = require('../api-util/contactAssignment');
 const { getVideoForTopic } = require('../api-util/academyVideos');
+const { lookupSellerByEmail } = require('../api-util/contactSellerLookup');
 
 // Estados mexicanos. El form del cliente debe mandar uno de estos
 // (o vacío). El objetivo es que PR 3 los pueda usar para enrutar.
@@ -135,6 +136,11 @@ const submit = async (req, res) => {
     if (err) return res.status(400).json({ error: err });
 
     const now = new Date().toISOString();
+    // XOLOLO 2026-12-15 — PR 16a: si el email matchea con un seller existente
+    // en Sharetribe, snapshotamos y vinculamos el ticket a su userId para
+    // que aparezca indexado en by-sharetribe-user y el OPS vea el badge
+    // SELLER. Falla soft — si la lookup revienta, seguimos sin vincular.
+    const sellerSnapshot = await lookupSellerByEmail(input.email);
     const ticket = {
       id: genId(),
       token: genToken(),
@@ -144,8 +150,9 @@ const submit = async (req, res) => {
         name: input.name,
         email: input.email,
         phone: input.phone || null,
-        userId: null,
+        userId: sellerSnapshot?.userId || null,
       },
+      linkedSeller: sellerSnapshot || null,
       context: {
         state: input.state || null,
         topic: input.topic || 'otro',

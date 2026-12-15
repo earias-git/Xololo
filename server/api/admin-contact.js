@@ -17,6 +17,7 @@ const {
   getTicketById,
   listOpenTickets,
   markTicketClosed,
+  markTicketResolved,
   updateTicket,
   linkProspectToSeller,
 } = require('../api-util/contactStorage');
@@ -143,6 +144,51 @@ const closeTicket = async (req, res) => {
   } catch (e) {
     // eslint-disable-next-line no-console
     console.warn('[admin-contact.closeTicket]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+// XOLOLO 2026-12-15 — PR 16a: cerrar ticket con resolución + rating.
+// Rating 1-5 estrellas del consultor sobre la interacción con el
+// requester (sirve para pre-renovación: ratings altos = seller activo
+// contento; bajos = risk). Notas internas opcionales. Idempotente — si
+// ya estaba resuelto, sobreescribe el rating/notas y deja history.
+const resolveTicket = async (req, res) => {
+  try {
+    const { id } = req.params;
+    if (!id) return res.status(400).json({ error: 'id_required' });
+    const ticket = await getTicketById(id);
+    if (!ticket) return res.status(404).json({ error: 'not_found' });
+
+    const rawRating = Number(req.body?.rating);
+    const rating = Number.isFinite(rawRating) ? Math.round(rawRating) : null;
+    if (rating === null || rating < 1 || rating > 5) {
+      return res.status(400).json({ error: 'rating_invalid' });
+    }
+    const notes = String(req.body?.notes || '').trim().slice(0, 2000) || null;
+
+    const by = req.operator?.email || 'ops';
+    const now = new Date().toISOString();
+    ticket.status = 'resolved';
+    ticket.resolution = {
+      rating,
+      notes,
+      resolvedAt: now,
+      resolvedBy: by,
+    };
+    ticket.updatedAt = now;
+    ticket.history = Array.isArray(ticket.history) ? ticket.history : [];
+    ticket.history.push({
+      at: now,
+      by,
+      type: 'resolved',
+      note: `rating=${rating}${notes ? ` · ${notes.slice(0, 80)}` : ''}`,
+    });
+    const updated = await markTicketResolved(ticket, { by });
+    return res.json({ ok: true, ticket: updated });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.resolveTicket]', e?.message);
     return res.status(500).json({ error: 'server_error' });
   }
 };
@@ -293,6 +339,7 @@ module.exports = {
   listOpen,
   getDetail,
   closeTicket,
+  resolveTicket,
   assignTicket,
   linkUser,
   consultants: { list, upsert, remove },

@@ -91,6 +91,7 @@ const TicketsTab = () => {
   const [consultantPool, setConsultantPool] = useState([]);
   const [assigning, setAssigning] = useState(false);
   const [assignPick, setAssignPick] = useState('');
+  const [resolveOpen, setResolveOpen] = useState(false);
 
   const load = useCallback(() => {
     setState({ loading: true, items: [], error: null });
@@ -193,6 +194,23 @@ const TicketsTab = () => {
     load();
   };
 
+  // XOLOLO 2026-12-15 — PR 16a: resolver con rating 5★ + notas. Abre
+  // modal; al confirmar llama /resolve con body={rating,notes}.
+  const resolveTicket = async ({ rating, notes }) => {
+    if (!detail.ticket) return { ok: false };
+    const r = await api(`/api/admin/contact/${detail.ticket.id}/resolve`, {
+      method: 'POST',
+      body: { rating, notes },
+    });
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos resolver el ticket');
+      return { ok: false };
+    }
+    setSelectedId(null);
+    load();
+    return { ok: true };
+  };
+
   if (state.loading) return <p>Cargando tickets…</p>;
   if (state.error) return <p style={{ color: '#991b1b' }}>Error: {state.error}</p>;
   if (!state.items.length)
@@ -242,8 +260,29 @@ const TicketsTab = () => {
                 cursor: 'pointer',
               }}
             >
-              <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8 }}>
-                <strong style={{ fontSize: 14 }}>{t.requester?.name || '—'}</strong>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: 8 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                  <strong style={{ fontSize: 14 }}>{t.requester?.name || '—'}</strong>
+                  {/* XOLOLO 2026-12-15 — PR 16a: mini badge seller */}
+                  {t.linkedSeller?.userId ? (
+                    <span
+                      title={`Seller existente${t.linkedSeller.displayName ? ` · ${t.linkedSeller.displayName}` : ''}`}
+                      style={{
+                        padding: '1px 6px',
+                        background: t.linkedSeller.sellerMode === 'casual_reseller' ? '#fef3c7' : '#dbeafe',
+                        color: t.linkedSeller.sellerMode === 'casual_reseller' ? '#92400e' : '#1e40af',
+                        borderRadius: 3,
+                        fontSize: 9,
+                        fontWeight: 700,
+                        textTransform: 'uppercase',
+                        letterSpacing: 0.3,
+                      }}
+                    >
+                      {t.linkedSeller.verified ? '✓ ' : ''}
+                      {t.linkedSeller.sellerMode === 'casual_reseller' ? 'Casual' : 'Seller'}
+                    </span>
+                  ) : null}
+                </div>
                 <span style={{ fontSize: 11, color: '#6b7280' }}>{timeAgo(t.createdAt)}</span>
               </div>
               <div style={{ fontSize: 12, color: '#6b7280', marginTop: 2 }}>
@@ -304,8 +343,61 @@ const TicketsTab = () => {
               borderRadius: 10,
             }}
           >
-            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 10 }}>
-              <strong>Folio {folio(detail.ticket.id)}</strong>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 10, gap: 8 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <strong>Folio {folio(detail.ticket.id)}</strong>
+                {/* XOLOLO 2026-12-15 — PR 16a: badge seller si matcheo con Sharetribe */}
+                {detail.ticket.linkedSeller?.userId ? (
+                  <a
+                    href={`/ops/users/${detail.ticket.linkedSeller.userId}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    title={`Abrir 360 de ${detail.ticket.linkedSeller.displayName || 'este seller'}`}
+                    style={{
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '3px 8px',
+                      background: detail.ticket.linkedSeller.sellerMode === 'casual_reseller' ? '#fef3c7' : '#dbeafe',
+                      color: detail.ticket.linkedSeller.sellerMode === 'casual_reseller' ? '#92400e' : '#1e40af',
+                      border: `1px solid ${detail.ticket.linkedSeller.sellerMode === 'casual_reseller' ? '#fcd34d' : '#93c5fd'}`,
+                      borderRadius: 4,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.3,
+                      textDecoration: 'none',
+                    }}
+                  >
+                    {detail.ticket.linkedSeller.verified ? '✓ ' : ''}
+                    {detail.ticket.linkedSeller.sellerMode === 'casual_reseller' ? 'Casual' : 'Seller'}
+                    {detail.ticket.linkedSeller.subscription?.tier
+                      ? ` · ${detail.ticket.linkedSeller.subscription.tier}`
+                      : ''}
+                    <span style={{ fontSize: 10, opacity: 0.7 }}>↗</span>
+                  </a>
+                ) : null}
+                {detail.ticket.status === 'resolved' ? (
+                  <span
+                    style={{
+                      padding: '3px 8px',
+                      background: '#dcfce7',
+                      color: '#166534',
+                      border: '1px solid #86efac',
+                      borderRadius: 4,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      textTransform: 'uppercase',
+                      letterSpacing: 0.3,
+                    }}
+                  >
+                    ✓ Resuelto
+                    {detail.ticket.resolution?.rating
+                      ? ` · ${'★'.repeat(detail.ticket.resolution.rating)}${'☆'.repeat(5 - detail.ticket.resolution.rating)}`
+                      : ''}
+                  </span>
+                ) : null}
+              </div>
               <span style={{ fontSize: 12, color: '#6b7280' }}>{timeAgo(detail.ticket.createdAt)}</span>
             </div>
             <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', fontSize: 13, margin: 0 }}>
@@ -519,7 +611,7 @@ const TicketsTab = () => {
               </div>
             </div>
 
-            <div style={{ marginTop: 16, display: 'flex', gap: 8 }}>
+            <div style={{ marginTop: 16, display: 'flex', gap: 8, flexWrap: 'wrap' }}>
               <a
                 href={`mailto:${detail.ticket.requester?.email}?subject=Xololo%20%E2%80%94%20Folio%20${folio(detail.ticket.id)}`}
                 style={{
@@ -536,6 +628,22 @@ const TicketsTab = () => {
               </a>
               <button
                 type="button"
+                onClick={() => setResolveOpen(true)}
+                style={{
+                  padding: '8px 14px',
+                  background: '#16a34a',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 6,
+                  cursor: 'pointer',
+                  fontSize: 13,
+                  fontWeight: 600,
+                }}
+              >
+                ✓ Marcar como resuelto
+              </button>
+              <button
+                type="button"
                 onClick={closeTicket}
                 disabled={closing}
                 style={{
@@ -547,9 +655,20 @@ const TicketsTab = () => {
                   fontSize: 13,
                 }}
               >
-                {closing ? 'Cerrando…' : 'Cerrar ticket'}
+                {closing ? 'Cerrando…' : 'Cerrar sin resolución'}
               </button>
             </div>
+
+            {resolveOpen ? (
+              <ResolveModal
+                folio={folio(detail.ticket.id)}
+                onCancel={() => setResolveOpen(false)}
+                onConfirm={async ({ rating, notes }) => {
+                  const r = await resolveTicket({ rating, notes });
+                  if (r.ok) setResolveOpen(false);
+                }}
+              />
+            ) : null}
           </div>
         ) : null}
       </div>
@@ -1144,6 +1263,146 @@ const ContactView = ({ onBack }) => {
       </div>
 
       {tab === 'tickets' ? <TicketsTab /> : <ConsultantsTab />}
+    </div>
+  );
+};
+
+// XOLOLO 2026-12-15 — PR 16a: modal de resolución con rating 1-5★ + notas.
+const ResolveModal = ({ folio: f, onCancel, onConfirm }) => {
+  const [rating, setRating] = useState(0);
+  const [notes, setNotes] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  const stars = [1, 2, 3, 4, 5];
+  const handleConfirm = async () => {
+    if (!rating) {
+      alert('Elige una calificación de 1 a 5 estrellas.');
+      return;
+    }
+    setSaving(true);
+    await onConfirm({ rating, notes });
+    setSaving(false);
+  };
+
+  return (
+    <div
+      style={{
+        position: 'fixed',
+        inset: 0,
+        background: 'rgba(0,0,0,0.4)',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        zIndex: 1000,
+        padding: 16,
+      }}
+      onClick={e => {
+        if (e.target === e.currentTarget && !saving) onCancel();
+      }}
+    >
+      <div
+        style={{
+          background: '#fff',
+          borderRadius: 12,
+          padding: 24,
+          maxWidth: 480,
+          width: '100%',
+          boxShadow: '0 20px 40px rgba(0,0,0,0.2)',
+        }}
+      >
+        <h3 style={{ margin: '0 0 8px', fontSize: 18, color: '#111827' }}>
+          Marcar ticket {f} como resuelto
+        </h3>
+        <p style={{ margin: '0 0 16px', fontSize: 13, color: '#6b7280' }}>
+          Califica la interacción con el prospecto/seller. Sirve para
+          identificar sellers listos para pre-renovación.
+        </p>
+        <div style={{ marginBottom: 16 }}>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+            Calificación *
+          </label>
+          <div style={{ display: 'flex', gap: 4 }}>
+            {stars.map(n => (
+              <button
+                key={n}
+                type="button"
+                onClick={() => setRating(n)}
+                disabled={saving}
+                aria-label={`${n} estrellas`}
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  cursor: saving ? 'wait' : 'pointer',
+                  fontSize: 32,
+                  padding: 0,
+                  color: n <= rating ? '#f59e0b' : '#d1d5db',
+                  lineHeight: 1,
+                }}
+              >
+                ★
+              </button>
+            ))}
+            <span style={{ marginLeft: 10, alignSelf: 'center', fontSize: 13, color: '#6b7280' }}>
+              {rating ? `${rating}/5` : '—'}
+            </span>
+          </div>
+        </div>
+        <div style={{ marginBottom: 20 }}>
+          <label style={{ display: 'block', fontSize: 13, fontWeight: 600, color: '#374151', marginBottom: 6 }}>
+            Notas internas (opcional)
+          </label>
+          <textarea
+            value={notes}
+            onChange={e => setNotes(e.target.value.slice(0, 2000))}
+            disabled={saving}
+            placeholder="¿Qué pasó? ¿Qué sigue? ¿Es oportunidad de renovación?"
+            style={{
+              width: '100%',
+              minHeight: 80,
+              padding: 10,
+              fontSize: 13,
+              border: '1px solid #d1d5db',
+              borderRadius: 6,
+              resize: 'vertical',
+              fontFamily: 'inherit',
+            }}
+          />
+        </div>
+        <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button
+            type="button"
+            onClick={onCancel}
+            disabled={saving}
+            style={{
+              padding: '8px 14px',
+              background: '#fff',
+              border: '1px solid #e5e7eb',
+              borderRadius: 6,
+              cursor: saving ? 'wait' : 'pointer',
+              fontSize: 13,
+            }}
+          >
+            Cancelar
+          </button>
+          <button
+            type="button"
+            onClick={handleConfirm}
+            disabled={saving || !rating}
+            style={{
+              padding: '8px 14px',
+              background: rating ? '#16a34a' : '#9ca3af',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 6,
+              cursor: saving ? 'wait' : rating ? 'pointer' : 'not-allowed',
+              fontSize: 13,
+              fontWeight: 600,
+            }}
+          >
+            {saving ? 'Resolviendo…' : 'Marcar resuelto'}
+          </button>
+        </div>
+      </div>
     </div>
   );
 };

@@ -230,6 +230,39 @@ const markTicketClosed = async (ticket, { by, reason } = {}) => {
   return ticket;
 };
 
+// XOLOLO 2026-12-15 — PR 16a: resuelto (distinto a cerrado). Cerrado =
+// "no era un lead válido o no respondió". Resuelto = consultoría cumplida,
+// hay rating + notas. Sale de la cola abierta igual que closed pero
+// mantiene status='resolved' + conserva resolution + alias indexados.
+const markTicketResolved = async (ticket, { by } = {}) => {
+  ticket.status = 'resolved';
+  ticket.updatedAt = new Date().toISOString();
+  await putObject(keyById(ticket.id), ticket);
+  // Re-persistir alias (consultor + sharetribe user) para que el
+  // historial indexado refleje el ticket como resuelto con rating.
+  if (ticket.assignedTo?.userId) {
+    await putObject(
+      keyByConsultant(ticket.assignedTo.userId, ticket.createdAt, ticket.id),
+      ticket
+    );
+  }
+  const strUserId = ticket.requester?.userId || ticket.convertedToSellerId;
+  if (strUserId) {
+    await putObject(
+      keyBySharetribeUser(strUserId, ticket.createdAt, ticket.id),
+      ticket
+    );
+  }
+  try {
+    await deleteObject(keyOpen(ticket.createdAt, ticket.id));
+  } catch (_) {
+    // ya no existe → ok (resolver 2 veces es idempotente).
+  }
+  // eslint-disable-next-line no-unused-vars
+  const _by = by;
+  return ticket;
+};
+
 const getTicketById = async id => getObjectJson(keyById(id));
 
 const getTicketByToken = async token => {
@@ -373,4 +406,5 @@ module.exports = {
   deleteTicket,
   updateTicket,
   markTicketClosed,
+  markTicketResolved,
 };

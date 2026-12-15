@@ -206,11 +206,6 @@ const sendContactAck = async ({ ticket, academyVideo }) => {
   if (!to) return { ok: false, reason: 'no_recipient' };
   const folio = (ticket.id || '').slice(0, 8).toUpperCase();
   const subject = `Recibimos tu mensaje — folio ${folio}`;
-  // XOLOLO 2026-12-14 — DIAG temporal del CTA Agendar para debug bug mail.
-  // eslint-disable-next-line no-console
-  console.log(
-    `[contactEmail.ack DIAG] folio=${folio} wantsConsultant=${ticket?.context?.wantsConsultant} topic=${ticket?.context?.topic} isSellerProspect=${isSellerProspectTopic(ticket?.context?.topic)} hasAssignedTo=${!!ticket?.assignedTo} hasToken=${!!ticket?.token}`
-  );
   const html = buildAckHtml({ ticket, academyVideo });
   const schedulerUrl =
     ticket?.context?.wantsConsultant &&
