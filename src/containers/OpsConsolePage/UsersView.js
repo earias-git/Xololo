@@ -193,7 +193,16 @@ const UsersView = ({ onBack }) => {
   const facets = roster?.facets;
 
   const onRowClick = userId => setSelectedUserId(userId);
-  const closeDrawer = () => setSelectedUserId(null);
+  const closeDrawer = () => {
+    setSelectedUserId(null);
+    // Si venía por deep link (?user=), limpia también el query para
+    // que el reload no vuelva a abrir el drawer automáticamente.
+    if (params.get('user')) {
+      const next = new URLSearchParams(location.search);
+      next.delete('user');
+      history.replace({ pathname: location.pathname, search: next.toString() });
+    }
+  };
 
   // XOLOLO 2026-12-15 — PR 16b/c follow-up: permite abrir el drawer
   // directo con ?user=<uuid> en la URL. Links del CRM (badge Seller
@@ -205,6 +214,25 @@ const UsersView = ({ onBack }) => {
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
+
+  // XOLOLO 2026-12-15 — PR 16d: si el roster da 403 (ej. consultor_xololo
+  // entró con ?user=XXX y no es admin) y hay deep link activo, no
+  // mostrar la tabla — solo el drawer. El drawer SÍ carga porque su
+  // endpoint tiene gate aparte que permite consultor con cartera.
+  const hasDeepLink = !!params.get('user');
+  const rosterDenied =
+    data.error === 'role_not_allowed' || data.error === 'permission_denied';
+  if (rosterDenied && hasDeepLink) {
+    return (
+      <div className={css.root}>
+        {selectedUserId ? (
+          <UserDrawer userId={selectedUserId} onClose={closeDrawer} onReload={load} />
+        ) : (
+          <p className={css.muted}>Cargando…</p>
+        )}
+      </div>
+    );
+  }
 
   return (
     <div className={css.root}>

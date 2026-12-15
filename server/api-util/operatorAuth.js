@@ -187,6 +187,67 @@ const requireOperator = (opts = {}) => async (req, res, next) => {
   next();
 };
 
+// XOLOLO 2026-12-15 — PR 16d: wrapper que permite:
+//   - super_admin / admin: pasar sin restricciones (como requireOperator
+//     con requireMfa:false).
+//   - consultor_xololo: pasar SOLO si el :userId del path pertenece a
+//     la cartera del consultor (asignación explícita vía
+//     metadata.xololoConsultant.userId).
+//   - cualquier otro rol: 403.
+//
+// Se usa en endpoints read-only del 360 que queremos exponer a
+// consultores de su propia cartera (profile, en adelante también
+// notes/history). Los write endpoints (suspend, impersonate, resync)
+// siguen con requireOperator() normal — super admin only.
+const requireOperatorOrConsultantForSeller = () => async (req, res, next) => {
+  const token = req.cookies?.[SESSION_COOKIE];
+  if (!token) return res.status(401).json({ error: 'unauthenticated' });
+  const payload = verifySession(token);
+  if (!payload || !payload.sub)
+    return res.status(401).json({ error: 'invalid_session' });
+
+  const operator = await getOperatorById(payload.sub);
+  if (!operator) return res.status(401).json({ error: 'operator_not_found' });
+  if (operator.suspendedAt)
+    return res.status(401).json({ error: 'operator_suspended' });
+
+  const role = operator.role;
+  const ADMIN_ROLES = new Set(['super_admin', 'admin']);
+  if (ADMIN_ROLES.has(role)) {
+    req.operator = operator;
+    req.sessionPayload = payload;
+    return next();
+  }
+  if (role !== 'consultor_xololo') {
+    return res.status(403).json({ error: 'role_not_allowed' });
+  }
+
+  // Gate adicional: verificar cartera. Lazy-require para no romper el
+  // ciclo de módulos (operatorAuth es cargado desde muchos lados).
+  const sellerUserId = req.params?.userId;
+  if (!sellerUserId) return res.status(400).json({ error: 'user_id_required' });
+  try {
+    const { getAssignedConsultant } = require('./sellerConsultantAssignment');
+    const assignment = await getAssignedConsultant(sellerUserId);
+    if (!assignment?.userId) {
+      return res.status(403).json({ error: 'seller_not_in_portfolio' });
+    }
+    // La asignación guardó `consultant.userId` que corresponde a
+    // `operator.id` (ver server/api/ops-consultor.js:resolveMyConsultant).
+    if (assignment.userId !== operator.id) {
+      return res.status(403).json({ error: 'seller_not_in_portfolio' });
+    }
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[requireOperatorOrConsultantForSeller]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+
+  req.operator = operator;
+  req.sessionPayload = payload;
+  return next();
+};
+
 // ============================================================
 // Login flow (sin MFA aún — Fase 1C.4 agrega el 2do factor)
 // ============================================================
@@ -252,6 +313,7 @@ module.exports = {
 
   // Middleware
   requireOperator,
+  requireOperatorOrConsultantForSeller,
 
   // Flows
   performLogin,

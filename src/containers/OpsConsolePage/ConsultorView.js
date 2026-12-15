@@ -1499,6 +1499,7 @@ const PortfolioTab = () => {
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Renovación</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Oportunidad</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Último contacto</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}></th>
             </tr>
           </thead>
           <tbody>
@@ -1605,6 +1606,26 @@ const PortfolioTab = () => {
                     <div style={{ fontSize: 10, color: '#9ca3af', marginTop: 2 }}>
                       {sourceLabel(row.source || [])}
                     </div>
+                  </td>
+                  <td style={{ padding: '8px 10px' }}>
+                    <a
+                      href={`/ops/users?user=${encodeURIComponent(row.sellerUserId)}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      style={{
+                        display: 'inline-block',
+                        padding: '4px 10px',
+                        background: '#4f46e5',
+                        color: '#fff',
+                        borderRadius: 4,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        textDecoration: 'none',
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      Ver 360 ↗
+                    </a>
                   </td>
                 </tr>
               );

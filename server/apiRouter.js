@@ -369,7 +369,9 @@ router.get('/admin/ops/users-roster', limits.ops, adminAuth.requireOperator(), o
 router.get(
   '/admin/ops/users/:userId/profile',
   limits.ops,
-  adminAuth.requireOperator(),
+  // XOLOLO 2026-12-15 — PR 16d: consultor_xololo puede ver profile si
+  // el seller está en su cartera. super_admin/admin pasan sin gate.
+  adminAuth.requireOperatorOrConsultantForSeller(),
   opsUsersProfile
 );
 // Fase B: banner "online ahora", notas CRM, export CSV.
