@@ -18,6 +18,7 @@ const { getConsultant, listConsultants } = require('../api-util/consultantsStora
 const { listTicketsByRequesterEmail } = require('../api-util/contactStorage');
 const { getIntegrationSdk } = require('../api-util/integrationSdk');
 const { toSellerSnapshot } = require('../api-util/contactSellerLookup');
+const { sendSellerAssignedNotification } = require('../api-util/opsConsultorEmail');
 
 // Snapshot "ligero" del seller para guardar en el índice R2 (sin
 // datos sensibles ni pesados).
@@ -104,6 +105,12 @@ const postAssignment = async (req, res) => {
       sellerLight(userId),
     ]);
 
+    // Detecta si es cambio de consultor (reassign) o primera asignación,
+    // para que el aviso al consultor diga lo correcto y no mandemos email
+    // cuando se re-asigna al mismo (reassign_same).
+    const prevAssignment = await getAssignedConsultant(userId);
+    const prevConsultantId = prevAssignment?.userId || null;
+
     const by = req.operator?.email || 'super_admin';
     const meta = await assignConsultant({
       sellerUserId: userId,
@@ -114,10 +121,29 @@ const postAssignment = async (req, res) => {
       by,
     });
 
+    // XOLOLO 2026-12-15 — PR 16b: notifica al consultor nuevo del seller
+    // asignado. Solo si cambió el consultor (no en reassign_same). Falla
+    // soft: si el envío revienta, la asignación ya quedó.
+    let emailResult = null;
+    if (prevConsultantId !== consultantUserId) {
+      try {
+        emailResult = await sendSellerAssignedNotification({
+          consultant: consultant,
+          seller: sellerSnapshot,
+          assignedBy: by,
+          previousConsultantId: prevConsultantId,
+        });
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[admin-seller-consultant.notify]', e?.message);
+      }
+    }
+
     return res.json({
       ok: true,
       assignment: meta,
       consultant: consultantSnapshot,
+      emailSent: !!emailResult?.ok,
     });
   } catch (e) {
     // eslint-disable-next-line no-console

@@ -287,7 +287,112 @@ const sendConvertedNotification = async ({ ticket, consultant, mode = 'auto' }) 
   }
 };
 
+// XOLOLO 2026-12-15 — PR 16b: aviso al consultor cuando el super admin le
+// asigna un seller a su cartera (manual assignment desde /ops/users).
+const sendSellerAssignedNotification = async ({
+  consultant,
+  seller,
+  assignedBy,
+  previousConsultantId,
+}) => {
+  const to = consultant?.email;
+  if (!to) return { ok: false, reason: 'no_consultant_email' };
+  const apiKey = process.env.RESEND_API_KEY;
+  const fromName = process.env.EMAIL_FROM_NAME || 'Xololo';
+  const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@xololo.mx';
+
+  const sellerName = seller?.displayName || seller?.email || 'Un seller';
+  const sellerIdShort = String(seller?.userId || '').slice(0, 8);
+  const action = previousConsultantId ? 'movido a tu cartera' : 'asignado a tu cartera';
+  const subject = `[Xololo CRM] ${sellerName} ${action}`;
+  const dashboardUrl = `${MARKETPLACE_ROOT_URL}/ops/consultor`;
+  const seller360Url = seller?.userId
+    ? `${MARKETPLACE_ROOT_URL}/ops/users/${encodeURIComponent(seller.userId)}`
+    : null;
+
+  const tierLabel =
+    seller?.subscription?.tier ||
+    seller?.subscription?.status ||
+    (seller?.sellerMode === 'casual_reseller' ? 'Casual' : 'Sin plan activo');
+
+  const htmlInner = `
+<p>Hola ${esc((consultant?.displayName || '').split(/\s+/)[0] || 'consultor')},</p>
+<p>${esc(previousConsultantId
+    ? `Se movió un seller a tu cartera desde otro consultor.`
+    : `Tienes un nuevo seller en tu cartera.`)} A partir de ahora los tickets que abra entran directo a ti.</p>
+<table style="border-collapse:collapse;font-size:14px;margin-top:8px">
+  <tr><td style="padding:4px 10px;color:#6b7280">Seller</td><td style="padding:4px 10px"><strong>${esc(sellerName)}</strong></td></tr>
+  ${seller?.email ? `<tr><td style="padding:4px 10px;color:#6b7280">Email</td><td style="padding:4px 10px">${esc(seller.email)}</td></tr>` : ''}
+  <tr><td style="padding:4px 10px;color:#6b7280">Tipo</td><td style="padding:4px 10px">${esc(seller?.sellerMode === 'casual_reseller' ? 'Vendedor casual' : 'Seller / tienda')}${seller?.verified ? ' · ✓ Verified' : ''}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Plan</td><td style="padding:4px 10px">${esc(tierLabel)}</td></tr>
+  <tr><td style="padding:4px 10px;color:#6b7280">Seller ID</td><td style="padding:4px 10px"><code>${esc(sellerIdShort)}…</code></td></tr>
+  ${assignedBy ? `<tr><td style="padding:4px 10px;color:#6b7280">Asignado por</td><td style="padding:4px 10px">${esc(assignedBy)}</td></tr>` : ''}
+</table>
+<p style="margin-top:14px">Buen momento para presentarte con una llamada corta: pregunta cómo le va con la plataforma, si necesita ayuda publicando o con pagos. Es una oportunidad de pre-renovación.</p>
+<div style="margin-top:14px">
+  ${seller360Url ? `<a href="${esc(seller360Url)}" style="display:inline-block;padding:10px 18px;background:#2563eb;color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600;margin-right:8px">Ver 360 del seller</a>` : ''}
+  <a href="${esc(dashboardUrl)}" style="display:inline-block;padding:10px 18px;background:#fff;color:#2563eb;border:1px solid #2563eb;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600">Mi cartera</a>
+</div>`;
+
+  const html = renderEmailHtml({
+    actor: 'seller',
+    seller: null,
+    title: subject,
+    bodyHtml: htmlInner,
+    bodyText: null,
+    cta: null,
+  });
+
+  const bodyText =
+    `${previousConsultantId ? 'Se movió un seller a tu cartera' : 'Nuevo seller en tu cartera'}.\n\n` +
+    `Seller: ${sellerName}\n` +
+    (seller?.email ? `Email: ${seller.email}\n` : '') +
+    `Tipo: ${seller?.sellerMode === 'casual_reseller' ? 'casual' : 'seller'}${seller?.verified ? ' · Verified' : ''}\n` +
+    `Plan: ${tierLabel}\n` +
+    (assignedBy ? `Asignado por: ${assignedBy}\n` : '') +
+    `\nMi cartera: ${dashboardUrl}\n` +
+    (seller360Url ? `360 del seller: ${seller360Url}\n` : '');
+
+  if (!apiKey) {
+    // eslint-disable-next-line no-console
+    console.log(
+      `[opsConsultorEmail.sellerAssigned] → ${to} · "${subject}" (LOG ONLY, sin RESEND_API_KEY)`
+    );
+    return { ok: true, sent: false, mode: 'log_only', to };
+  }
+
+  try {
+    const res = await fetch(RESEND_URL, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: `${fromName} <${fromAddress}>`,
+        to,
+        subject,
+        html,
+        text: bodyText,
+        reply_to: process.env.EMAIL_REPLY_TO || fromAddress,
+      }),
+    });
+    if (!res.ok) {
+      // eslint-disable-next-line no-console
+      console.warn(`[opsConsultorEmail.sellerAssigned] resend status ${res.status}`);
+      return { ok: false, reason: 'resend_failed', status: res.status };
+    }
+    const data = await res.json().catch(() => ({}));
+    return { ok: true, sent: true, id: data.id };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[opsConsultorEmail.sellerAssigned]', e?.message);
+    return { ok: false, reason: 'network_error' };
+  }
+};
+
 module.exports = {
   sendProspectOutreach,
   sendConvertedNotification,
+  sendSellerAssignedNotification,
 };
