@@ -303,9 +303,11 @@ const SummaryTab = ({ data }) => {
         )}
       </section>
 
-      {/* XOLOLO 2026-12-15 — PR 16b: cartera + historial CRM */}
-      <ConsultantAssignmentSection userId={userId} />
-      <CrmHistorySection userId={userId} />
+      {/* XOLOLO 2026-12-15 — PR 16b: cartera + historial CRM. En este
+         scope (dentro de SummaryTab) `userId` no es prop; viene en
+         data.summary.id. */}
+      <ConsultantAssignmentSection userId={s.id} />
+      <CrmHistorySection userId={s.id} />
 
       <section className={css.section}>
         <h3 className={css.sectionTitle}>Documentos legales</h3>
