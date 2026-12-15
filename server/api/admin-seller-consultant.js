@@ -258,7 +258,8 @@ const runWeeklyDigestNow = async (req, res) => {
       });
     }
     const job = require('../jobs/consultant-weekly-digest');
-    const result = await job.runBatch();
+    const verbose = req.query.verbose === 'true' || req.body?.verbose === true;
+    const result = await job.runBatch({ verbose });
     return res.json({ ok: true, result });
   } catch (e) {
     // eslint-disable-next-line no-console

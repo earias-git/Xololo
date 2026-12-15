@@ -131,26 +131,50 @@ const buildPortfolioForConsultant = async consultantUserId => {
   return items;
 };
 
-const runBatch = async () => {
+const runBatch = async ({ verbose = false } = {}) => {
   const consultants = await listConsultants({ onlyActive: true });
-  if (!consultants.length) return { sent: 0, skipped: 0 };
+  if (!consultants.length) return { sent: 0, skipped: 0, total: 0, details: [] };
   const results = await Promise.allSettled(
     consultants.map(async c => {
-      if (!c?.email) return { skipped: 'no_email' };
+      if (!c?.email) {
+        return { consultantEmail: c?.email || null, skipped: 'no_email' };
+      }
       const portfolio = await buildPortfolioForConsultant(c.userId);
       const opportunities = portfolio.filter(r => r.renewal?.isOpportunity);
-      if (!opportunities.length) return { skipped: 'no_opportunities' };
+      if (!opportunities.length) {
+        return {
+          consultantEmail: c.email,
+          consultantUserId: c.userId,
+          skipped: 'no_opportunities',
+          portfolioTotal: portfolio.length,
+        };
+      }
       const emailResult = await sendConsultantWeeklyDigest({
         consultant: c,
         opportunities,
         portfolioTotal: portfolio.length,
       });
-      return { sent: !!emailResult?.ok, emailResult };
+      return {
+        consultantEmail: c.email,
+        consultantUserId: c.userId,
+        sent: !!emailResult?.ok,
+        opportunitiesCount: opportunities.length,
+        portfolioTotal: portfolio.length,
+        emailMode: emailResult?.mode || null,
+      };
     })
   );
-  const sent = results.filter(r => r.status === 'fulfilled' && r.value?.sent === true).length;
-  const skipped = results.length - sent;
-  return { sent, skipped, total: consultants.length };
+  const details = results.map(r =>
+    r.status === 'fulfilled' ? r.value : { error: r.reason?.message || 'unknown' }
+  );
+  const sent = details.filter(d => d?.sent === true).length;
+  const skipped = details.length - sent;
+  return {
+    sent,
+    skipped,
+    total: consultants.length,
+    ...(verbose ? { details } : {}),
+  };
 };
 
 const tick = async () => {
