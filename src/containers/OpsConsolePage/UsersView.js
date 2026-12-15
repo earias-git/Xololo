@@ -198,6 +198,17 @@ const UsersView = ({ onBack }) => {
     // Si venía por deep link (?user=), limpia también el query para
     // que el reload no vuelva a abrir el drawer automáticamente.
     if (params.get('user')) {
+      // Si el roster está denegado (consultor sin permiso), cerrar el
+      // drawer debería llevarlo de vuelta a su propio dashboard — no
+      // dejarlo en la pantalla "Acceso denegado".
+      const rosterDenied =
+        data.error === 'role_not_allowed' ||
+        data.error === 'permission_denied' ||
+        data.error === 'mfa_required';
+      if (rosterDenied) {
+        history.push('/ops/consultor');
+        return;
+      }
       const next = new URLSearchParams(location.search);
       next.delete('user');
       history.replace({ pathname: location.pathname, search: next.toString() });

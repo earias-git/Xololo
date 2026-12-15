@@ -690,6 +690,7 @@ const googleDisconnect = async (req, res) => {
 // explícitamente + sellers convertidos por él). Unión dedup por userId.
 const {
   listSellersByConsultant,
+  getAssignedConsultant,
 } = require('../api-util/sellerConsultantAssignment');
 
 // XOLOLO 2026-12-15 — PR 16c: clasificación de renovación.
@@ -818,7 +819,32 @@ const listMyPortfolio = async (req, res) => {
       }
     }
     // Aplica clasificación de renovación a cada row.
-    const items = Array.from(bySellerUserId.values())
+    // XOLOLO 2026-12-15 — PR 16d fix: la fuente 'converted' (ticket con
+    // convertedToSellerId) es una heurística — el super admin puede haber
+    // re-asignado el seller a otro consultor desde entonces. Filtra los
+    // 'converted-only' que NO tienen a este consultor como asignado
+    // actual en metadata.xololoConsultant. Los 'explicit' NO se filtran
+    // porque ya vienen del índice explícito.
+    const rawItems = Array.from(bySellerUserId.values());
+    const filtered = await Promise.all(
+      rawItems.map(async row => {
+        if (row.source.includes('explicit')) return row;
+        // Convertido sin asignación explícita: verificar metadata
+        // actual del seller en Sharetribe.
+        try {
+          const current = await getAssignedConsultant(row.sellerUserId);
+          if (current?.userId && current.userId !== consultant.userId) {
+            return null; // Fue re-asignado a otro consultor.
+          }
+        } catch (_) {
+          // Si falla la lectura, mejor NO mostrar (fail-closed por privacidad).
+          return null;
+        }
+        return row;
+      })
+    );
+    const items = filtered
+      .filter(Boolean)
       .map(row => {
         const renewal = classifyRenewal(row);
         return { ...row, renewal };
