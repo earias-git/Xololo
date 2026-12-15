@@ -854,7 +854,7 @@ const PerfilTab = ({ consultant, reload }) => {
 
       <h3 style={{ margin: '24px 0 6px', fontSize: 16 }}>Horarios de videollamada</h3>
       <p style={{ fontSize: 13, color: '#374151', margin: 0, lineHeight: 1.5 }}>
-        Define tus horarios recurrentes por día. Los prospectos de seller eligen un slot libre y reciben link de Jitsi + invite calendario.
+        Define tus horarios recurrentes por día. Los prospectos de seller eligen un slot libre y reciben un invite de calendario con link de videollamada (Google Meet si conectaste tu Google Calendar abajo; si no, Jitsi).
       </p>
       <button
         type="button"
