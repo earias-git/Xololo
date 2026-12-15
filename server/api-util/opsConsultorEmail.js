@@ -10,6 +10,9 @@
 // Reply-to: email del consultor. El prospecto responde directo al
 // consultor; hasta PR 9+ el hilo no vuelve al CRM.
 
+// XOLOLO 2026-12-14 — outreach ya no usa renderEmailHtml (template de
+// marca que Gmail clasifica como promo). El otro mail de este archivo
+// (convertido → asignado) sí lo usa, por eso se re-importa cuando hace falta.
 const { renderEmailHtml } = require('./notifications/emailTemplates');
 
 const RESEND_URL = 'https://api.resend.com/emails';
@@ -30,8 +33,12 @@ const paragraphs = text =>
     .map(p => `<p>${esc(p).replace(/\n/g, '<br/>')}</p>`)
     .join('\n');
 
-const ctaButton = ({ href, label, bg }) =>
-  `<a href="${esc(href)}" style="display:inline-block;padding:10px 18px;margin:4px 6px 4px 0;background:${bg};color:#fff;text-decoration:none;border-radius:6px;font-size:14px;font-weight:600">${esc(label)}</a>`;
+// XOLOLO 2026-12-14 — outreach rediseñado para evitar carpeta "Promociones" de Gmail.
+// Se quita el wrapper transaccional (header "Powered by Xololo" + footer "compra segura"),
+// se eliminan botones CTA de colores (triggers de promo) y se reemplazan por links
+// de texto subrayados. Estilo: correo personal escrito por el consultor desde su cuenta.
+const textLink = ({ href, label }) =>
+  `<a href="${esc(href)}" style="color:#1f4ed8;text-decoration:underline">${esc(label)}</a>`;
 
 const buildOutreachHtml = ({
   ticket,
@@ -42,49 +49,61 @@ const buildOutreachHtml = ({
   schedulerUrl,
 }) => {
   const first = (ticket.requester?.name || '').split(/\s+/)[0] || '';
-  const business = ticket.requester?.businessName
-    ? `<p style="margin-top:6px;color:#6b7280;font-size:13px">Para <strong>${esc(
-        ticket.requester.businessName
-      )}</strong></p>`
-    : '';
   const introPersonal = personalMessage
     ? paragraphs(personalMessage)
     : `<p>Soy ${esc(
         consultant.displayName || 'parte del equipo Xololo'
-      )}, consultor en Xololo. Te contacto porque creemos que lo que vendes encaja muy bien en nuestro marketplace mexicano de productos.</p>
-<p>Xololo es la plataforma donde vendedores en México publican sus productos con pago protegido, envíos resueltos y comunidad especializada. Me gustaría contarte más.</p>`;
+      )}, consultor en Xololo. Te escribo porque creo que lo que vendes encaja bien con nuestro marketplace mexicano, y me gustaría platicarte cómo funciona para vendedores.</p>`;
 
-  const ctas = [];
+  const linkLines = [];
   if (schedulerUrl) {
-    ctas.push(ctaButton({ href: schedulerUrl, label: 'Agendar videollamada', bg: '#2563eb' }));
+    linkLines.push(
+      `<p style="margin:6px 0">· Si quieres platicarlo en video, puedes agendar un horario aquí: ${textLink(
+        { href: schedulerUrl, label: schedulerUrl }
+      )}</p>`
+    );
   }
   if (includeAcademy) {
-    ctas.push(
-      ctaButton({
-        href: `${MARKETPLACE_ROOT_URL}/academia`,
-        label: 'Ver Xololo Academy',
-        bg: '#16a34a',
-      })
+    linkLines.push(
+      `<p style="margin:6px 0">· Hay un recurso introductorio en nuestra academia: ${textLink(
+        { href: `${MARKETPLACE_ROOT_URL}/academia`, label: `${MARKETPLACE_ROOT_URL}/academia` }
+      )}</p>`
     );
   }
   if (videoUrl) {
-    ctas.push(ctaButton({ href: videoUrl, label: 'Ver video de Xololo', bg: '#7c3aed' }));
+    linkLines.push(
+      `<p style="margin:6px 0">· También te mando este video corto de presentación: ${textLink(
+        { href: videoUrl, label: videoUrl }
+      )}</p>`
+    );
   }
-  const ctasHtml = ctas.length
-    ? `<div style="margin-top:18px">${ctas.join('')}</div>`
-    : '';
+  const linksHtml = linkLines.length ? linkLines.join('\n') : '';
 
   return `
 <p>Hola${first ? ' ' + esc(first) : ''},</p>
-${business}
 ${introPersonal}
-${ctasHtml}
-<p style="margin-top:18px;color:#374151">Cualquier duda, responde este correo — me llega directo.</p>
-<p style="color:#374151">Un abrazo,<br/>
-${esc(consultant.displayName || consultant.email)}<br/>
-<span style="color:#6b7280;font-size:13px">Consultor · Xololo</span></p>
+${linksHtml}
+<p>Si tienes dudas responde este correo — me llega directo.</p>
+<p>Saludos,<br/>
+${esc(consultant.displayName || consultant.email)}</p>
 `;
 };
+
+// Envoltorio HTML mínimo — sin tablas de layout, sin header/footer de marca.
+// Gmail trata este patrón como correo personal, no promocional.
+const wrapPlainEmail = ({ bodyHtml, consultantName }) => `<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light" />
+  </head>
+  <body style="margin:0;padding:16px;font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:15px;color:#111;line-height:1.5;background:#fff">
+    <div style="max-width:560px;margin:0 auto">
+      ${bodyHtml}
+    </div>
+  </body>
+</html>`;
 
 const sendProspectOutreach = async ({
   ticket,
@@ -97,11 +116,18 @@ const sendProspectOutreach = async ({
   const to = ticket?.requester?.email;
   if (!to) return { ok: false, reason: 'no_recipient' };
   const apiKey = process.env.RESEND_API_KEY;
-  const fromName = process.env.EMAIL_FROM_NAME || 'Xololo';
+  // XOLOLO 2026-12-14 — de-promo: el from usa el nombre del consultor
+  // para que Gmail lo lea como mensaje personal, no de marca. Address
+  // sigue siendo noreply@xololo.mx porque SPF/DKIM está firmado ahí.
+  const fromName = consultant?.displayName || process.env.EMAIL_FROM_NAME || 'Xololo';
   const fromAddress = process.env.EMAIL_FROM_ADDRESS || 'noreply@xololo.mx';
-  const subject = `Xololo${
-    ticket.requester?.businessName ? ` · ${ticket.requester.businessName}` : ''
-  }`;
+  // Subject personal; evitamos palabras de marketing como "Xololo" en
+  // mayúscula al inicio, brackets, emojis, "promo", "descuento", "gratis",
+  // nombre del negocio como título.
+  const firstName = (ticket.requester?.name || '').split(/\s+/)[0] || '';
+  const subject = firstName
+    ? `Hola ${firstName}, quería platicarte algo`
+    : 'Platiquemos un momento';
   const htmlInner = buildOutreachHtml({
     ticket,
     consultant,
@@ -110,13 +136,9 @@ const sendProspectOutreach = async ({
     includeAcademy,
     schedulerUrl,
   });
-  const html = renderEmailHtml({
-    actor: 'seller',
-    seller: null,
-    title: subject,
+  const html = wrapPlainEmail({
     bodyHtml: htmlInner,
-    bodyText: null,
-    cta: null,
+    consultantName: consultant?.displayName || consultant?.email,
   });
 
   const bodyText =
