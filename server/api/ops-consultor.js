@@ -692,6 +692,46 @@ const {
   listSellersByConsultant,
 } = require('../api-util/sellerConsultantAssignment');
 
+// XOLOLO 2026-12-15 — PR 16c: clasificación de renovación.
+//
+// Oportunidad de pre-renovación =
+//   - subscription.currentPeriodEnd en <= 30 días, y
+//   - sin ticket resuelto/en curso en los últimos 30 días
+//
+// Rangos del badge:
+//   past_due        → status === 'past_due'  (ventana de gracia; URGENTE)
+//   expired         → currentPeriodEnd pasó y status ∈ {canceled, incomplete}
+//   due_soon        → vence en 0–14 días
+//   upcoming        → vence en 15–30 días
+//   healthy         → vence en >30 días o sin plan activo
+const MS_DAY = 24 * 60 * 60 * 1000;
+
+const classifyRenewal = ({ snapshot, lastTicketAt }) => {
+  const sub = snapshot?.subscription || null;
+  const status = sub?.status || null;
+  const end = sub?.currentPeriodEnd ? new Date(sub.currentPeriodEnd).getTime() : null;
+  const now = Date.now();
+  let band = 'healthy';
+  let daysToRenewal = null;
+  if (status === 'past_due') band = 'past_due';
+  else if (end != null) {
+    daysToRenewal = Math.round((end - now) / MS_DAY);
+    if (daysToRenewal < 0 && (status === 'canceled' || status === 'incomplete'))
+      band = 'expired';
+    else if (daysToRenewal < 0) band = 'past_due';
+    else if (daysToRenewal <= 14) band = 'due_soon';
+    else if (daysToRenewal <= 30) band = 'upcoming';
+  }
+  const daysSinceLastTicket = lastTicketAt
+    ? Math.round((now - new Date(lastTicketAt).getTime()) / MS_DAY)
+    : null;
+  // Oportunidad: banda !== healthy && (sin ticket o último ticket >30 días)
+  const isOpportunity =
+    band !== 'healthy' &&
+    (daysSinceLastTicket == null || daysSinceLastTicket > 30);
+  return { band, daysToRenewal, daysSinceLastTicket, isOpportunity };
+};
+
 const listMyPortfolio = async (req, res) => {
   try {
     const consultant = await resolveMyConsultant(req);
@@ -710,17 +750,25 @@ const listMyPortfolio = async (req, res) => {
         assignedBy: row.assignedBy || null,
         assignmentType: row.assignmentType || 'manual',
         snapshot: row.sellerSnapshot || null,
+        lastTicketAt: null,
       });
     }
     // Fuente 2: tickets convertidos (convertedToSellerId).
+    // Al mismo tiempo, calcula lastTicketAt para cualquier seller del
+    // consultor (sin importar la fuente) con el ticket más reciente.
     for (const t of tickets) {
-      const sid = t.convertedToSellerId;
+      const sid = t.convertedToSellerId || t.requester?.userId;
       if (!sid) continue;
       const prev = bySellerUserId.get(sid);
+      const ticketAt = t.createdAt || null;
       if (prev) {
-        if (!prev.source.includes('converted')) prev.source.push('converted');
-        prev.lastTicketAt = prev.lastTicketAt || t.createdAt || null;
-      } else {
+        if (t.convertedToSellerId && !prev.source.includes('converted')) {
+          prev.source.push('converted');
+        }
+        if (ticketAt && (!prev.lastTicketAt || new Date(ticketAt) > new Date(prev.lastTicketAt))) {
+          prev.lastTicketAt = ticketAt;
+        }
+      } else if (t.convertedToSellerId) {
         bySellerUserId.set(sid, {
           sellerUserId: sid,
           source: ['converted'],
@@ -728,14 +776,32 @@ const listMyPortfolio = async (req, res) => {
           assignedBy: 'auto_link',
           assignmentType: 'auto',
           snapshot: t.linkedSeller || null,
-          lastTicketAt: t.createdAt || null,
+          lastTicketAt: ticketAt,
         });
       }
     }
-    const items = Array.from(bySellerUserId.values()).sort(
-      (a, b) => new Date(b.assignedAt || 0) - new Date(a.assignedAt || 0)
-    );
-    return res.json({ ok: true, items, total: items.length });
+    // Aplica clasificación de renovación a cada row.
+    const items = Array.from(bySellerUserId.values())
+      .map(row => {
+        const renewal = classifyRenewal(row);
+        return { ...row, renewal };
+      })
+      .sort((a, b) => new Date(b.assignedAt || 0) - new Date(a.assignedAt || 0));
+
+    const opportunities = items.filter(r => r.renewal?.isOpportunity).length;
+    const totalsByBand = items.reduce((acc, r) => {
+      const b = r.renewal?.band || 'healthy';
+      acc[b] = (acc[b] || 0) + 1;
+      return acc;
+    }, {});
+
+    return res.json({
+      ok: true,
+      items,
+      total: items.length,
+      opportunities,
+      totalsByBand,
+    });
   } catch (e) {
     if (e?.http) return res.status(e.http).json({ error: e.error });
     // eslint-disable-next-line no-console

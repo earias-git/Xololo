@@ -1287,15 +1287,32 @@ const ConsultorView = ({ onBack }) => {
   );
 };
 
-// XOLOLO 2026-12-15 — PR 16b: Mi cartera (sellers asignados + convertidos).
+// XOLOLO 2026-12-15 — PR 16b + 16c: Mi cartera (sellers asignados +
+// convertidos) con badge de pre-renovación.
+const RENEWAL_BAND = {
+  past_due: { label: 'Vencido · atrasado', bg: '#fee2e2', fg: '#991b1b', border: '#fca5a5' },
+  expired: { label: 'Plan vencido', bg: '#fef3c7', fg: '#92400e', border: '#fcd34d' },
+  due_soon: { label: 'Vence < 14 días', bg: '#fed7aa', fg: '#9a3412', border: '#fdba74' },
+  upcoming: { label: 'Vence 15–30 días', bg: '#fef3c7', fg: '#854d0e', border: '#fde68a' },
+  healthy: { label: 'Al día', bg: '#dcfce7', fg: '#166534', border: '#86efac' },
+};
+
 const PortfolioTab = () => {
-  const [state, setState] = useState({ loading: true, items: [] });
+  const [state, setState] = useState({ loading: true, items: [], opportunities: 0, totalsByBand: {} });
+  const [filter, setFilter] = useState('all'); // 'all' | 'opportunities' | band
 
   useEffect(() => {
-    setState({ loading: true, items: [] });
+    setState({ loading: true, items: [], opportunities: 0, totalsByBand: {} });
     fetch(`${apiBaseUrl()}/api/ops/consultor/portfolio`, { credentials: 'include' })
       .then(r => r.json().catch(() => ({})))
-      .then(d => setState({ loading: false, items: d?.items || [] }));
+      .then(d =>
+        setState({
+          loading: false,
+          items: d?.items || [],
+          opportunities: d?.opportunities || 0,
+          totalsByBand: d?.totalsByBand || {},
+        })
+      );
   }, []);
 
   if (state.loading) return <p>Cargando cartera…</p>;
@@ -1319,10 +1336,87 @@ const PortfolioTab = () => {
     return 'Convertido';
   };
 
+  const visible = state.items.filter(r => {
+    if (filter === 'all') return true;
+    if (filter === 'opportunities') return r.renewal?.isOpportunity;
+    return r.renewal?.band === filter;
+  });
+
   return (
     <div>
+      {/* Banner oportunidades */}
+      {state.opportunities > 0 ? (
+        <div
+          style={{
+            padding: '12px 14px',
+            marginBottom: 14,
+            background: '#fef2f2',
+            border: '1px solid #fecaca',
+            borderRadius: 8,
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+            flexWrap: 'wrap',
+          }}
+        >
+          <div style={{ fontSize: 13, color: '#7f1d1d' }}>
+            <strong>🔔 {state.opportunities}</strong>{' '}
+            seller{state.opportunities === 1 ? '' : 's'} con plan por vencer y sin contacto reciente.
+            Buen momento para llamar y renovar.
+          </div>
+          <button
+            type="button"
+            onClick={() => setFilter(filter === 'opportunities' ? 'all' : 'opportunities')}
+            style={{
+              padding: '6px 12px',
+              background: filter === 'opportunities' ? '#991b1b' : '#fff',
+              color: filter === 'opportunities' ? '#fff' : '#991b1b',
+              border: '1px solid #fca5a5',
+              borderRadius: 6,
+              fontSize: 12,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            {filter === 'opportunities' ? 'Ver todos' : 'Ver oportunidades'}
+          </button>
+        </div>
+      ) : null}
+
+      {/* Barra de filtros por banda */}
+      <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {[
+          { key: 'all', label: `Todos (${state.items.length})` },
+          { key: 'past_due', label: `Vencidos (${state.totalsByBand.past_due || 0})`, hideIfZero: true },
+          { key: 'due_soon', label: `<14 días (${state.totalsByBand.due_soon || 0})`, hideIfZero: true },
+          { key: 'upcoming', label: `15–30 días (${state.totalsByBand.upcoming || 0})`, hideIfZero: true },
+          { key: 'healthy', label: `Al día (${state.totalsByBand.healthy || 0})`, hideIfZero: true },
+        ]
+          .filter(f => !f.hideIfZero || (state.totalsByBand[f.key] || 0) > 0)
+          .map(f => (
+            <button
+              key={f.key}
+              type="button"
+              onClick={() => setFilter(f.key)}
+              style={{
+                padding: '4px 10px',
+                background: filter === f.key ? '#4f46e5' : '#f3f4f6',
+                color: filter === f.key ? '#fff' : '#374151',
+                border: `1px solid ${filter === f.key ? '#4f46e5' : '#e5e7eb'}`,
+                borderRadius: 999,
+                fontSize: 12,
+                cursor: 'pointer',
+              }}
+            >
+              {f.label}
+            </button>
+          ))}
+      </div>
+
       <div style={{ marginBottom: 12, fontSize: 13, color: '#6b7280' }}>
-        {state.items.length} seller{state.items.length === 1 ? '' : 's'} en tu cartera
+        {visible.length} seller{visible.length === 1 ? '' : 's'}
+        {filter !== 'all' ? ' filtrado' + (visible.length === 1 ? '' : 's') : ''} / {state.items.length} en tu cartera
       </div>
       <div style={{ overflowX: 'auto' }}>
         <table style={{ width: '100%', borderCollapse: 'collapse', fontSize: 13 }}>
@@ -1331,16 +1425,24 @@ const PortfolioTab = () => {
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Seller</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Tipo</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Plan</th>
-              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Verified</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Renovación</th>
+              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Último contacto</th>
               <th style={{ textAlign: 'left', padding: '8px 10px' }}>Origen</th>
-              <th style={{ textAlign: 'left', padding: '8px 10px' }}>Desde</th>
             </tr>
           </thead>
           <tbody>
-            {state.items.map(row => {
+            {visible.map(row => {
               const s = row.snapshot || {};
+              const r = row.renewal || {};
+              const bandCfg = RENEWAL_BAND[r.band] || RENEWAL_BAND.healthy;
               return (
-                <tr key={row.sellerUserId} style={{ borderBottom: '1px solid #f3f4f6' }}>
+                <tr
+                  key={row.sellerUserId}
+                  style={{
+                    borderBottom: '1px solid #f3f4f6',
+                    background: r.isOpportunity ? '#fffbf0' : undefined,
+                  }}
+                >
                   <td style={{ padding: '8px 10px' }}>
                     <strong>{s.displayName || row.sellerUserId}</strong>
                     {s.email ? (
@@ -1362,20 +1464,45 @@ const PortfolioTab = () => {
                     >
                       {s.sellerMode === 'casual_reseller' ? 'Casual' : 'Seller'}
                     </span>
+                    {s.verified ? (
+                      <span style={{ marginLeft: 6, fontSize: 11, color: '#16a34a' }}>✓</span>
+                    ) : null}
                   </td>
                   <td style={{ padding: '8px 10px' }}>
                     {s.subscription?.tier || s.subscription?.status || '—'}
                   </td>
-                  <td style={{ padding: '8px 10px', color: s.verified ? '#16a34a' : '#9ca3af' }}>
-                    {s.verified ? '✓' : '—'}
+                  <td style={{ padding: '8px 10px' }}>
+                    <span
+                      style={{
+                        padding: '2px 8px',
+                        borderRadius: 3,
+                        background: bandCfg.bg,
+                        color: bandCfg.fg,
+                        border: `1px solid ${bandCfg.border}`,
+                        fontSize: 11,
+                        fontWeight: 600,
+                        whiteSpace: 'nowrap',
+                      }}
+                    >
+                      {bandCfg.label}
+                    </span>
+                    {r.daysToRenewal != null && r.band !== 'healthy' ? (
+                      <div style={{ fontSize: 10, color: '#6b7280', marginTop: 2 }}>
+                        {r.daysToRenewal >= 0
+                          ? `${r.daysToRenewal}d restantes`
+                          : `${Math.abs(r.daysToRenewal)}d atrasado`}
+                      </div>
+                    ) : null}
+                  </td>
+                  <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
+                    {r.daysSinceLastTicket == null
+                      ? 'Sin contacto'
+                      : r.daysSinceLastTicket === 0
+                      ? 'Hoy'
+                      : `hace ${r.daysSinceLastTicket}d`}
                   </td>
                   <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
                     {sourceLabel(row.source || [])}
-                  </td>
-                  <td style={{ padding: '8px 10px', fontSize: 11, color: '#6b7280' }}>
-                    {row.assignedAt
-                      ? new Date(row.assignedAt).toLocaleDateString('es-MX', { day: '2-digit', month: 'short', year: 'numeric' })
-                      : '—'}
                   </td>
                 </tr>
               );
