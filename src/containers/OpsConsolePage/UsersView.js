@@ -195,6 +195,17 @@ const UsersView = ({ onBack }) => {
   const onRowClick = userId => setSelectedUserId(userId);
   const closeDrawer = () => setSelectedUserId(null);
 
+  // XOLOLO 2026-12-15 — PR 16b/c follow-up: permite abrir el drawer
+  // directo con ?user=<uuid> en la URL. Links del CRM (badge Seller
+  // en /ops/contact, mails al consultor) apuntan acá.
+  useEffect(() => {
+    const target = params.get('user');
+    if (target && target !== selectedUserId) {
+      setSelectedUserId(target);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [params]);
+
   return (
     <div className={css.root}>
       <header className={css.header}>

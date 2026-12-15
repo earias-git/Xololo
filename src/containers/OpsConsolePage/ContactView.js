@@ -349,7 +349,7 @@ const TicketsTab = () => {
                 {/* XOLOLO 2026-12-15 — PR 16a: badge seller si matcheo con Sharetribe */}
                 {detail.ticket.linkedSeller?.userId ? (
                   <a
-                    href={`/ops/users/${detail.ticket.linkedSeller.userId}`}
+                    href={`/ops/users?user=${encodeURIComponent(detail.ticket.linkedSeller.userId)}`}
                     target="_blank"
                     rel="noopener noreferrer"
                     title={`Abrir 360 de ${detail.ticket.linkedSeller.displayName || 'este seller'}`}

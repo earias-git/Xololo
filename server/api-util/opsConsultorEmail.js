@@ -307,7 +307,7 @@ const sendSellerAssignedNotification = async ({
   const subject = `[Xololo CRM] ${sellerName} ${action}`;
   const dashboardUrl = `${MARKETPLACE_ROOT_URL}/ops/consultor`;
   const seller360Url = seller?.userId
-    ? `${MARKETPLACE_ROOT_URL}/ops/users/${encodeURIComponent(seller.userId)}`
+    ? `${MARKETPLACE_ROOT_URL}/ops/users?user=${encodeURIComponent(seller.userId)}`
     : null;
 
   const tierLabel =
@@ -423,7 +423,7 @@ const sendConsultantWeeklyDigest = async ({ consultant, opportunities, portfolio
       const s = o.snapshot || {};
       const r = o.renewal || {};
       const sellerName = esc(s.displayName || o.sellerUserId.slice(0, 8));
-      const sellerLink = `${MARKETPLACE_ROOT_URL}/ops/users/${encodeURIComponent(o.sellerUserId)}`;
+      const sellerLink = `${MARKETPLACE_ROOT_URL}/ops/users?user=${encodeURIComponent(o.sellerUserId)}`;
       const bandCell = BAND_HINT[r.band] || '';
       const tagsCell = (r.opportunityTags || [])
         .map(t => TAG_HINT[t] || t)
