@@ -310,7 +310,7 @@ const SchedulerPage = () => {
   return (
     <Page title="Agendar videollamada · Xololo" scrollingDisabled={scrollingDisabled}>
       <Helmet>
-        <meta name="description" content="Agenda tu videollamada pre-venta con un consultor Xololo." />
+        <meta name="description" content="Agenda tu videollamada de consultoría con un consultor Xololo." />
       </Helmet>
       <LayoutSingleColumn topbar={<TopbarContainer />} footer={<FooterContainer />}>
         <div className={css.root}>

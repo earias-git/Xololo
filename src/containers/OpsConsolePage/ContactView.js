@@ -409,7 +409,7 @@ const TicketsTab = () => {
                     }}
                   >
                     <div style={{ fontSize: 11, color: '#1d4ed8', textTransform: 'uppercase', letterSpacing: 0.4, marginBottom: 4 }}>
-                      Contacto pre-venta
+                      Consultoría solicitada
                     </div>
                     <div style={{ fontWeight: 600, color: '#111827', marginBottom: 6 }}>
                       Modalidad(es): {prefsHuman}

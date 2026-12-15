@@ -102,12 +102,12 @@ const resendPostWithIcs = async ({
 
 const buildIcsForBooking = (booking, { method = 'REQUEST' } = {}) => {
   const folioShort = (booking.ticketId || '').slice(0, 8).toUpperCase();
-  const summary = `Xololo · Videollamada pre-venta (${folioShort})`;
+  const summary = `Xololo · Consultoría (${folioShort})`;
   const status = method === 'CANCEL' ? 'CANCELLED' : 'CONFIRMED';
   const meetingUrl = booking.meetingUrl || '';
   const description =
     (method === 'CANCEL' ? `Esta videollamada fue CANCELADA.\n\n` : ``) +
-    `Videollamada pre-venta con Xololo.\n\n` +
+    `Sesión de consultoría con Xololo.\n\n` +
     `Prospecto: ${booking.prospect?.name || '-'}\n` +
     `Consultor: ${booking.consultantName || booking.consultantEmail || '-'}\n` +
     `Folio: ${folioShort}\n` +

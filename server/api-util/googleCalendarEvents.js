@@ -69,10 +69,10 @@ const buildEventPayload = ({ booking, meetingSummary, meetingDescription }) => {
     attendees.push({ email: booking.prospect.email, displayName: booking.prospect.name || undefined });
   }
   return {
-    summary: meetingSummary || `Xololo · Videollamada pre-venta (${folioShort})`,
+    summary: meetingSummary || `Xololo · Consultoría (${folioShort})`,
     description:
       meetingDescription ||
-      `Videollamada pre-venta con Xololo.\n\n` +
+      `Sesión de consultoría con Xololo.\n\n` +
         `Prospecto: ${booking.prospect?.name || '-'}\n` +
         `Folio: ${folioShort}\n` +
         (booking.prospect?.email ? `Email: ${booking.prospect.email}\n` : '') +
