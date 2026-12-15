@@ -365,7 +365,16 @@ router.post(
 );
 // XOLOLO OPS Users 360 · Fase A: roster + perfil 360 de users. Gated por
 // requireOperator (MFA requerida — info sensible: email, verified, legal).
-router.get('/admin/ops/users-roster', limits.ops, adminAuth.requireOperator(), opsUsersRoster);
+// XOLOLO 2026-12-15 — PR 16d fix: roster es super_admin/admin only.
+// consultor_xololo NO debe ver la lista completa de sellers; solo
+// accede al drawer vía deep link ?user=XXX cuando el seller está en
+// su cartera.
+router.get(
+  '/admin/ops/users-roster',
+  limits.ops,
+  adminAuth.requireOperator({ roles: ['super_admin', 'admin'] }),
+  opsUsersRoster
+);
 router.get(
   '/admin/ops/users/:userId/profile',
   limits.ops,
@@ -873,42 +882,49 @@ router.get(
   adminCrmCapture.getCrmCapture
 );
 
-// XOLOLO 2026-12-15 — PR 16b: asignación seller↔consultor (super admin).
+// XOLOLO 2026-12-15 — PR 16b/d: asignación seller↔consultor.
+// ADMIN_PLUS = super_admin o admin (gate de escritura).
+// Lectura (GET consultant) la permitimos también a consultor_xololo para
+// que el drawer muestre el estado read-only sin reventar.
 const adminSellerConsultant = require('./api/admin-seller-consultant');
+const ADMIN_PLUS = ['super_admin', 'admin'];
 router.get(
   '/admin/users/:userId/consultant',
-  adminAuth.requireOperator({ requireMfa: false }),
+  // Read: admin + consultor con cartera (middleware valida pertenencia).
+  adminAuth.requireOperatorOrConsultantForSeller(),
   adminSellerConsultant.getAssignment
 );
 router.post(
   '/admin/users/:userId/consultant',
-  adminAuth.requireOperator({ requireMfa: false }),
+  // Write: SUPER_ADMIN/ADMIN only — impacta comisiones.
+  adminAuth.requireOperator({ roles: ADMIN_PLUS, requireMfa: false }),
   bodyParser.json(),
   adminSellerConsultant.postAssignment
 );
 router.delete(
   '/admin/users/:userId/consultant',
-  adminAuth.requireOperator({ requireMfa: false }),
+  adminAuth.requireOperator({ roles: ADMIN_PLUS, requireMfa: false }),
   adminSellerConsultant.deleteAssignment
 );
 router.get(
   '/admin/consultants/:userId/portfolio',
-  adminAuth.requireOperator({ requireMfa: false }),
+  adminAuth.requireOperator({ roles: ADMIN_PLUS, requireMfa: false }),
   adminSellerConsultant.getPortfolio
 );
 router.get(
   '/admin/consultants/active',
-  adminAuth.requireOperator({ requireMfa: false }),
+  adminAuth.requireOperator({ roles: ADMIN_PLUS, requireMfa: false }),
   adminSellerConsultant.listActiveConsultants
 );
 router.get(
   '/admin/contact/by-seller/:sellerUserId',
-  adminAuth.requireOperator({ requireMfa: false }),
+  // Historial del seller: admin + consultor con cartera.
+  adminAuth.requireOperatorOrConsultantForSeller(),
   adminSellerConsultant.getHistoryBySeller
 );
 router.post(
   '/admin/consultants/weekly-digest/run',
-  adminAuth.requireOperator({ requireMfa: false }),
+  adminAuth.requireOperator({ roles: ADMIN_PLUS, requireMfa: false }),
   bodyParser.json(),
   adminSellerConsultant.runWeeklyDigestNow
 );

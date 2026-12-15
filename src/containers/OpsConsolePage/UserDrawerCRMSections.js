@@ -39,14 +39,20 @@ export const ConsultantAssignmentSection = ({ userId }) => {
   const [consultants, setConsultants] = useState([]);
   const [pick, setPick] = useState('');
   const [saving, setSaving] = useState(false);
+  // XOLOLO 2026-12-15 — PR 16d fix: solo super_admin/admin puede editar
+  // la asignación (cambia comisiones). Consultor ve read-only.
+  const [canEdit, setCanEdit] = useState(false);
 
   const load = useCallback(() => {
     if (!userId) return;
     setState(s => ({ ...s, loading: true }));
+    // El endpoint /active es admin-only; si da 403 significa que no soy
+    // admin y ocultamos los controles de edición.
     Promise.all([
       api(`/api/admin/users/${userId}/consultant`),
       api('/api/admin/consultants/active'),
-    ]).then(([a, c]) => {
+      api('/api/admin/auth/me'),
+    ]).then(([a, c, me]) => {
       setState({
         loading: false,
         assignment: a.ok ? a.data?.assignment || null : null,
@@ -54,6 +60,8 @@ export const ConsultantAssignmentSection = ({ userId }) => {
       });
       if (c.ok) setConsultants(c.data?.items || []);
       setPick(a.ok ? a.data?.assignment?.userId || '' : '');
+      const role = me.ok ? me.data?.operator?.role : null;
+      setCanEdit(role === 'super_admin' || role === 'admin');
     });
   }, [userId]);
 
@@ -123,63 +131,69 @@ export const ConsultantAssignmentSection = ({ userId }) => {
             )}
           </div>
 
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-            <select
-              value={pick}
-              onChange={e => setPick(e.target.value)}
-              disabled={saving}
-              style={{
-                padding: '6px 10px',
-                fontSize: 13,
-                border: '1px solid #e5e7eb',
-                borderRadius: 6,
-                minWidth: 220,
-              }}
-            >
-              <option value="">— elige consultor —</option>
-              {consultants.map(c => (
-                <option key={c.userId} value={c.userId}>
-                  {c.displayName || c.email}
-                </option>
-              ))}
-            </select>
-            <button
-              type="button"
-              onClick={save}
-              disabled={saving || !pick || pick === state.assignment?.userId}
-              style={{
-                padding: '6px 14px',
-                background: '#4f46e5',
-                color: '#fff',
-                border: 'none',
-                borderRadius: 6,
-                fontSize: 13,
-                fontWeight: 600,
-                cursor: saving ? 'wait' : 'pointer',
-                opacity: !pick || pick === state.assignment?.userId ? 0.6 : 1,
-              }}
-            >
-              {isAssigned ? 'Cambiar' : 'Asignar'}
-            </button>
-            {isAssigned ? (
-              <button
-                type="button"
-                onClick={clear}
+          {canEdit ? (
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+              <select
+                value={pick}
+                onChange={e => setPick(e.target.value)}
                 disabled={saving}
                 style={{
-                  padding: '6px 14px',
-                  background: '#fff',
-                  color: '#991b1b',
-                  border: '1px solid #fca5a5',
-                  borderRadius: 6,
+                  padding: '6px 10px',
                   fontSize: 13,
-                  cursor: saving ? 'wait' : 'pointer',
+                  border: '1px solid #e5e7eb',
+                  borderRadius: 6,
+                  minWidth: 220,
                 }}
               >
-                Quitar
+                <option value="">— elige consultor —</option>
+                {consultants.map(c => (
+                  <option key={c.userId} value={c.userId}>
+                    {c.displayName || c.email}
+                  </option>
+                ))}
+              </select>
+              <button
+                type="button"
+                onClick={save}
+                disabled={saving || !pick || pick === state.assignment?.userId}
+                style={{
+                  padding: '6px 14px',
+                  background: '#4f46e5',
+                  color: '#fff',
+                  border: 'none',
+                  borderRadius: 6,
+                  fontSize: 13,
+                  fontWeight: 600,
+                  cursor: saving ? 'wait' : 'pointer',
+                  opacity: !pick || pick === state.assignment?.userId ? 0.6 : 1,
+                }}
+              >
+                {isAssigned ? 'Cambiar' : 'Asignar'}
               </button>
-            ) : null}
-          </div>
+              {isAssigned ? (
+                <button
+                  type="button"
+                  onClick={clear}
+                  disabled={saving}
+                  style={{
+                    padding: '6px 14px',
+                    background: '#fff',
+                    color: '#991b1b',
+                    border: '1px solid #fca5a5',
+                    borderRadius: 6,
+                    fontSize: 13,
+                    cursor: saving ? 'wait' : 'pointer',
+                  }}
+                >
+                  Quitar
+                </button>
+              ) : null}
+            </div>
+          ) : (
+            <p style={{ fontSize: 11, color: '#6b7280', fontStyle: 'italic', margin: 0 }}>
+              Solo super admin puede cambiar la asignación del seller (afecta comisiones).
+            </p>
+          )}
 
           {historyEntries.length > 0 ? (
             <details style={{ marginTop: 12 }}>

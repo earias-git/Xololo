@@ -215,21 +215,55 @@ const UsersView = ({ onBack }) => {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [params]);
 
-  // XOLOLO 2026-12-15 — PR 16d: si el roster da 403 (ej. consultor_xololo
-  // entró con ?user=XXX y no es admin) y hay deep link activo, no
-  // mostrar la tabla — solo el drawer. El drawer SÍ carga porque su
-  // endpoint tiene gate aparte que permite consultor con cartera.
+  // XOLOLO 2026-12-15 — PR 16d: gate anti-consultor en el listado.
+  // El roster es admin-only. Si el user actual no es admin, el fetch
+  // devuelve 403 role_not_allowed. En ese caso:
+  //   · Si hay ?user= y el drawer abre: renderiza SOLO el drawer (el
+  //     endpoint del profile valida cartera por separado).
+  //   · Si NO hay ?user=: pantalla de acceso denegado.
+  // En NINGÚN caso el consultor debe ver la lista de sellers.
   const hasDeepLink = !!params.get('user');
   const rosterDenied =
-    data.error === 'role_not_allowed' || data.error === 'permission_denied';
-  if (rosterDenied && hasDeepLink) {
+    data.error === 'role_not_allowed' ||
+    data.error === 'permission_denied' ||
+    data.error === 'mfa_required';
+  if (rosterDenied) {
+    if (hasDeepLink) {
+      return (
+        <div className={css.root}>
+          {selectedUserId ? (
+            <UserDrawer userId={selectedUserId} onClose={closeDrawer} onReload={load} />
+          ) : (
+            <p className={css.muted}>Cargando…</p>
+          )}
+        </div>
+      );
+    }
+    // Sin deep link y sin permiso de lista: acceso denegado.
     return (
       <div className={css.root}>
-        {selectedUserId ? (
-          <UserDrawer userId={selectedUserId} onClose={closeDrawer} onReload={load} />
-        ) : (
-          <p className={css.muted}>Cargando…</p>
-        )}
+        <div style={{ padding: 32, textAlign: 'center' }}>
+          <h1 style={{ color: '#991b1b', marginBottom: 12 }}>Acceso denegado</h1>
+          <p style={{ color: '#6b7280', marginBottom: 20 }}>
+            El listado de usuarios es exclusivo de super admin. Para ver un seller
+            de tu cartera, entra desde <code>/ops/consultor → Mi cartera → Ver 360</code>.
+          </p>
+          <button
+            type="button"
+            onClick={() => history.push('/ops/consultor')}
+            style={{
+              padding: '10px 20px',
+              background: '#4f46e5',
+              color: '#fff',
+              border: 'none',
+              borderRadius: 6,
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            Ir a mi dashboard
+          </button>
+        </div>
       </div>
     );
   }

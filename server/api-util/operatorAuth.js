@@ -224,7 +224,7 @@ const requireOperatorOrConsultantForSeller = () => async (req, res, next) => {
 
   // Gate adicional: verificar cartera. Lazy-require para no romper el
   // ciclo de módulos (operatorAuth es cargado desde muchos lados).
-  const sellerUserId = req.params?.userId;
+  const sellerUserId = req.params?.userId || req.params?.sellerUserId;
   if (!sellerUserId) return res.status(400).json({ error: 'user_id_required' });
   try {
     const { getAssignedConsultant } = require('./sellerConsultantAssignment');
