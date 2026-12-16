@@ -16,6 +16,7 @@ import DashboardPromoteView from './DashboardPromoteView';
 import DashboardQuotesView from './DashboardQuotesView';
 import DashboardTeamView from './DashboardTeamView';
 import PendingInvitesBanner from './PendingInvitesBanner';
+import TaxProfileBackfillBanner from './TaxProfileBackfillBanner';
 
 import css from './DashboardPage.module.css';
 
@@ -127,6 +128,12 @@ const DashboardPage = () => {
           {/* XOLOLO: invitaciones de equipo pendientes (lead el user
               a aceptarlas sin tener que volver al email). */}
           <PendingInvitesBanner />
+          {/* XOLOLO 2026-12-16: backfill de los 4 campos CFDI 4.0.
+              Solo aparece a sellers que marcaron hasRfc pero no han
+              completado RFC literal + razón social + régimen + CP. En
+              modo colaborador no se muestra — el admin del workspace
+              recibe el aviso desde su propia cuenta. */}
+          {!workspace ? <TaxProfileBackfillBanner /> : null}
           {/* PayoutGateBanner sólo tiene sentido en modo propio — el
               colaborador no cobra, cobra el admin en SU propia cuenta. */}
           {!workspace ? <PayoutGateBanner variant="default" /> : null}
