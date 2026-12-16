@@ -39,6 +39,7 @@ import { getDisplayAccountType } from '../../../util/stripeConnect';
 import { getCurrentWorkspace } from '../../../util/xololoTeam';
 // XOLOLO 2026-11-23 — ADR-007: gate publish por plan activo.
 import { canPublishListings } from '../../../util/xololoCanPublish';
+import { canPublishByTaxProfile } from '../../../util/xololoCanPublishTaxProfile';
 import { INQUIRY_PROCESS_NAME, resolveLatestProcessName } from '../../../transactions/transaction';
 
 // Import shared components
@@ -510,6 +511,11 @@ class EditListingWizard extends Component {
       // que reemplaza al botón final cuando el seller 'store' no tiene
       // suscripción activa. El draft ya quedó guardado en ese punto.
       showPlanRequired: false,
+      // XOLOLO 2026-12-16 — gate antifraude fiscal: seller marcó RFC
+      // pero perfil CFDI 4.0 (RFC literal + razón + régimen + CP) está
+      // incompleto. Sin esos campos no podemos timbrar el CFDI de
+      // Ingreso al buyer. Casual_reseller exento.
+      showTaxProfileRequired: false,
       selectedListingType: null,
       mounted: false,
     };
@@ -517,6 +523,7 @@ class EditListingWizard extends Component {
     this.handlePublishListing = this.handlePublishListing.bind(this);
     this.handlePayoutModalClose = this.handlePayoutModalClose.bind(this);
     this.handlePlanRequiredModalClose = this.handlePlanRequiredModalClose.bind(this);
+    this.handleTaxProfileRequiredModalClose = this.handleTaxProfileRequiredModalClose.bind(this);
   }
 
   componentDidMount() {
@@ -536,6 +543,10 @@ class EditListingWizard extends Component {
 
   handlePlanRequiredModalClose() {
     this.setState({ showPlanRequired: false });
+  }
+
+  handleTaxProfileRequiredModalClose() {
+    this.setState({ showTaxProfileRequired: false });
   }
 
   handlePublishListing(id) {
@@ -558,6 +569,17 @@ class EditListingWizard extends Component {
       const { allowed } = canPublishListings(currentUser, sellerSubscription);
       if (!allowed) {
         this.setState({ draftId: id, showPlanRequired: true });
+        return;
+      }
+      // XOLOLO 2026-12-16 — gate antifraude fiscal: si el seller marcó
+      // hasRfc pero su perfil CFDI 4.0 está incompleto, bloqueamos el
+      // publish aquí y mandamos al modal que lo lleva a /account para
+      // completarlo. Casual_reseller y store sin RFC declarado pasan.
+      // Modo colaborador omite este gate también (el admin del
+      // workspace responde por su propio perfil fiscal).
+      const taxGate = canPublishByTaxProfile(currentUser);
+      if (!taxGate.allowed) {
+        this.setState({ draftId: id, showTaxProfileRequired: true });
         return;
       }
     }
@@ -937,6 +959,33 @@ class EditListingWizard extends Component {
               onClick={this.handlePlanRequiredModalClose}
             >
               <FormattedMessage id="EditListingWizard.planRequiredCta" />
+            </a>
+          </div>
+        </Modal>
+        {/* XOLOLO 2026-12-16 — modal gate antifraude fiscal: seller
+            declaró RFC pero perfil CFDI 4.0 incompleto. El draft ya
+            quedó guardado; esto solo gatea la transición a published.
+            CTA a /account donde está el TaxProfileForm. */}
+        <Modal
+          id="EditListingWizard.taxProfileRequiredModal"
+          isOpen={this.state.showTaxProfileRequired}
+          onClose={this.handleTaxProfileRequiredModalClose}
+          onManageDisableScrolling={onManageDisableScrolling}
+          usePortal
+        >
+          <div className={css.modalPayoutDetailsWrapper}>
+            <Heading as="h2" rootClassName={css.modalTitle}>
+              <FormattedMessage id="EditListingWizard.taxProfileRequiredTitle" />
+            </Heading>
+            <p className={css.modalMessage}>
+              <FormattedMessage id="EditListingWizard.taxProfileRequiredMessage" />
+            </p>
+            <a
+              href="/account"
+              className={css.planRequiredCta}
+              onClick={this.handleTaxProfileRequiredModalClose}
+            >
+              <FormattedMessage id="EditListingWizard.taxProfileRequiredCta" />
             </a>
           </div>
         </Modal>
