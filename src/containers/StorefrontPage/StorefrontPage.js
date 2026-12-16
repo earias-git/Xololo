@@ -517,7 +517,7 @@ const StorefrontPageComponent = props => {
           <FeaturedListings
             title={`Productos y servicios de ${seller.displayName}`}
             seeAllLabel="Ver todos"
-            seeAllHref={`/s?meta_authorId=${seller.id}`}
+            seeAllHref={`/s?authorId=${seller.id}`}
             items={listings}
           />
         ) : (
