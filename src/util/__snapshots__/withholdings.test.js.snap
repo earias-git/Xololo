@@ -1,0 +1,41 @@
+// Jest Snapshot v1, https://jestjs.io/docs/snapshot-testing
+
+exports[`withholdings — snapshot tabla canónica RETENTION_RATES sigue siendo la tabla LOCKED 2027 1`] = `
+{
+  "STORE_PF_WITHOUT_RFC": {
+    "isrRate": 0.2,
+    "ivaRetentionPct": 1,
+    "rationale": "LISR 113-C-IV + LIVA 18-J-II-a (sin RFC)",
+  },
+  "STORE_PF_WITH_RFC": {
+    "isrRate": 0.025,
+    "ivaRetentionPct": 0.5,
+    "rationale": "LISR 113-A-III + LIF 2027 Art. 25-VI-a / LIVA 18-J-II-a",
+  },
+  "STORE_PM_WITHOUT_RFC": {
+    "isrRate": 0.2,
+    "ivaRetentionPct": 1,
+    "rationale": "LIF 2027 Art. 25-VI/IX (PM sin RFC)",
+  },
+  "STORE_PM_WITH_RFC": {
+    "isrRate": 0.025,
+    "ivaRetentionPct": 0.5,
+    "rationale": "LIF 2027 Art. 25-VI-a (ISR) + Art. 25-IX-a (IVA, confirmar)",
+  },
+  "casual_reseller": {
+    "isrRate": 0,
+    "ivaRetentionPct": 0,
+    "rationale": "LIVA 9-IV + fuera 113-A LISR (no actividad empresarial)",
+  },
+  "foreign_bank": {
+    "isrRate": 0,
+    "ivaRetentionPct": 1,
+    "rationale": "LIF 2027 Art. 25-IX-c",
+  },
+  "foreign_no_ep": {
+    "isrRate": 0,
+    "ivaRetentionPct": 1,
+    "rationale": "LIF 2027 Art. 25-IX-b",
+  },
+}
+`;
