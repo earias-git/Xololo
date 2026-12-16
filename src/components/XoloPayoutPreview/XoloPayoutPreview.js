@@ -17,8 +17,10 @@ import css from './XoloPayoutPreview.module.css';
 //   - = Cliente paga total
 //   - – Motor de cobro (3.6% + IVA)
 //   - – Serv. administrativos ($14 + IVA)
-//   - – Retención ISR plataforma (1.1% — placeholder hasta Facturapi)
-//   - – Retención IVA plataforma (8% — placeholder, sólo si IVA 16%)
+//   - – Retención ISR plataforma (LIF 2027 Art. 25-VI-a: 2.5% PF con RFC,
+//        20% sin RFC; LISR 113-A: 2.1% transporte, 4% hospedaje)
+//   - – Retención IVA plataforma (LIVA 18-J: 50% del IVA causado,
+//        100% sin RFC; solo si el producto es gravado 16%/8%)
 //   - MONTO A RECIBIR EN TU CUENTA
 //   - Paquetería (pass-through a Skydropx, si aplica)
 //   - Nota educativa sobre retenciones y acreditamiento de IVA de insumos.
@@ -37,7 +39,7 @@ import css from './XoloPayoutPreview.module.css';
 //   ivaMode: '16%' | '0%' | 'exento' — default '16%' (o el de la categoría).
 //   ivaArticle: ej. "Art. 2-A I-b LIVA" — se muestra junto a IVA $0.00.
 //   taxActivity: 'enajenacion' | 'transporte' | 'hospedaje' (LISR 113-A).
-//     Determina la tasa de retención ISR (1.0% / 2.1% / 4%). Default
+//     Determina la tasa de retención ISR (2.5% / 2.1% / 4%). Default
 //     'enajenacion' que cubre al 99% de los sellers Xololo.
 //   personType: 'individual' | 'physical_business' | 'moral'. Define si
 //     aplican retenciones por plataforma. Particular ocasional y PM no

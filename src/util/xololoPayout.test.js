@@ -129,15 +129,15 @@ describe('xololoPayout', () => {
       expect(bd.retIsrSubunits).toBe(0);
     });
 
-    it('retains 1% ISR for PF empresarial con RFC vendiendo bien general', () => {
+    it('retains 2.5% ISR for PF empresarial con RFC vendiendo bien general (LIF 2027 Art. 25-VI-a)', () => {
       const bd = computePayoutBreakdown({
         ...base,
         personType: PERSON_TYPES.PHYSICAL_BUSINESS,
         hasRfc: true,
         taxActivity: TAX_ACTIVITIES.ENAJENACION_SERVICIOS,
       });
-      expect(bd.retIsrPct).toBeCloseTo(0.01, 5);
-      expect(bd.retIsrSubunits).toBe(1000); // $10
+      expect(bd.retIsrPct).toBeCloseTo(0.025, 5);
+      expect(bd.retIsrSubunits).toBe(2500); // $25 sobre $1,000
     });
 
     it('retains 2.1% ISR for transporte/entrega', () => {

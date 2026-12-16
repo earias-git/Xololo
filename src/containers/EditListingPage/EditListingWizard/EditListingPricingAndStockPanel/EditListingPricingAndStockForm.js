@@ -371,6 +371,7 @@ export const EditListingPricingAndStockForm = props => (
                 hasRfc={sellerTaxProfile?.hasRfc}
                 usedGoodsNotice={notice}
                 sellerMode={sellerMode}
+                applyWithholdings={true}
               />
             );
           })()}

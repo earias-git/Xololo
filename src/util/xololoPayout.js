@@ -113,14 +113,21 @@ export const computeMarginalCommission = priceSubunits => {
   return { baseSubunits: base, breakdown, effectivePct };
 };
 
-// Retención ISR por plataforma a personas físicas, LISR Art. 113-A.
-// La tasa depende del tipo de actividad fiscal del listing:
-//   - Enajenación de bienes y servicios en general: 1.0%  ← default Xololo
-//   - Transporte terrestre y entrega de bienes (Rappi, Uber Eats): 2.1%
-//   - Hospedaje (Airbnb, Booking, hoteles): 4%
-//   - Sin RFC: 20% fijo (gate antifraude #39 fuerza RFC al publicar)
-// Reforma LIF 2026: personas morales 4% uniforme (pendiente de modelar
-// cuando entre en vigor; hoy PM no tiene retención por plataforma).
+// XOLOLO 2026-12-16 — Retención ISR plataformas digitales 2027.
+// Base legal: LISR Art. 113-A/B/C + LIF 2027 Art. 25 fracc VI (DOF
+// 13-nov-2026, vigente 1-ene-2027). La LIF sustituye la tasa 1 % del
+// 113-A-III por 2.5 % para enajenación de bienes/servicios y la
+// extiende a personas morales.
+//
+// Tabla LOCKED (toca ADR + opinión fiscalista antes de modificar):
+//   - Enajenación de bienes y servicios: 2.5 %  ← default Xololo 2027
+//   - Transporte terrestre y entrega de bienes (Rappi, Uber Eats): 2.1 %
+//   - Hospedaje (Airbnb, Booking, hoteles): 4 %
+//   - Sin RFC: 20 % (LISR 113-C-IV 2do párrafo)
+//
+// Ver src/util/withholdings.js — motor canónico para el ledger. Este
+// archivo es el preview que ve el seller en la UI; ambos deben usar
+// las mismas tasas.
 export const TAX_ACTIVITIES = {
   ENAJENACION_SERVICIOS: 'enajenacion',
   TRANSPORTE_ENTREGA: 'transporte',
@@ -128,7 +135,7 @@ export const TAX_ACTIVITIES = {
 };
 
 const RET_ISR_PCT_BY_ACTIVITY = {
-  [TAX_ACTIVITIES.ENAJENACION_SERVICIOS]: 0.01,
+  [TAX_ACTIVITIES.ENAJENACION_SERVICIOS]: 0.025,
   [TAX_ACTIVITIES.TRANSPORTE_ENTREGA]: 0.021,
   [TAX_ACTIVITIES.HOSPEDAJE]: 0.04,
 };
