@@ -12,7 +12,12 @@ import { filterSearchable } from '../util/variants';
 // Integration API (la Marketplace SDK del cliente no tiene users.query).
 // Los listings sí se piden con la SDK del cliente normal.
 
-const RECENT_LISTINGS_LIMIT = 12;
+// XOLOLO 2026-12-16 — perPage sube de 12 a 100 para que el storefront
+// muestre TODOS los listings del seller sin necesidad de mandar al
+// buyer a /s (SearchPage pierde el branding del seller). Marketplace
+// chico — sellers tienen <100 publicados; si alguno supera, pedir
+// paginación aquí (no reintroducir link a SearchPage).
+const RECENT_LISTINGS_LIMIT = 100;
 
 const commonListingsQuery = authorId => ({
   authorId,
@@ -132,7 +137,8 @@ const listingToItem = (listing, included, idx) => {
       ?.toLowerCase()
       .replace(/[^a-z0-9]+/g, '-')
       .replace(/^-+|-+$/g, '') || 'listing';
-  const listingType = listing.attributes.publicData?.listingType;
+  const pub = listing.attributes.publicData || {};
+  const listingType = pub.listingType;
   const kind = listingType === 'product' ? 'product' : 'service';
   return {
     id: listing.id.uuid,
@@ -142,6 +148,10 @@ const listingToItem = (listing, included, idx) => {
     imageUrl: imageUrlFromListing(listing, included),
     tone: TONES[idx % TONES.length],
     href: `/l/${slug}/${listing.id.uuid}`,
+    // XOLOLO 2026-12-16: categoryLevel1 para filtros locales en el
+    // catálogo del storefront (pills). El filtrado se hace client-side
+    // sobre el array ya cargado — no navega a SearchPage.
+    categoryLevel1: pub.categoryLevel1 || null,
   };
 };
 

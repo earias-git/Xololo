@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { Helmet } from 'react-helmet-async';
 import { connect, useSelector } from 'react-redux';
@@ -27,6 +27,15 @@ import StoreHeaderStats from '../../components/StoreHeaderStats/StoreHeaderStats
 // NO disparan ningún cambio — el cálculo devuelve defaults y la carga
 // de fonts se omite.
 import { themeToCssVars, buildGoogleFontsHref } from '../../util/xololoStorefrontThemes';
+import categoriesConfig from '../../config/categories';
+
+// XOLOLO 2026-12-16: mapa id → label para los pills del catálogo
+// del storefront. Mantenemos el filtro local al storefront (no navega
+// a SearchPage) para preservar el branding del seller.
+const CATEGORY_LABEL_BY_ID = categoriesConfig.reduce((acc, c) => {
+  acc[c.id] = c.label;
+  return acc;
+}, {});
 
 import css from './StorefrontPage.module.css';
 
@@ -274,6 +283,28 @@ const IconMapPin = props => (
 const StorefrontPageComponent = props => {
   const { slug, seller, listings, listingsFetched, inProgress, notFound, onFetchSeller } = props;
 
+  // XOLOLO 2026-12-16: filtro local por categoría dentro del catálogo
+  // del storefront. 'all' = sin filtro. Al clickear un pill filtramos
+  // el array `listings` ya cargado — no navega a SearchPage para
+  // preservar el branding del seller.
+  const [activeCategory, setActiveCategory] = useState('all');
+
+  const availableCategoriesInStore = useMemo(() => {
+    if (!listings?.length) return [];
+    const ids = new Set();
+    listings.forEach(l => {
+      if (l.categoryLevel1 && CATEGORY_LABEL_BY_ID[l.categoryLevel1]) {
+        ids.add(l.categoryLevel1);
+      }
+    });
+    return Array.from(ids);
+  }, [listings]);
+
+  const filteredListings = useMemo(() => {
+    if (activeCategory === 'all' || !listings?.length) return listings || [];
+    return listings.filter(l => l.categoryLevel1 === activeCategory);
+  }, [listings, activeCategory]);
+
   // XOLOLO: el SSR (server/dataLoader.js) hidrata sólo `seller` para que
   // crawlers de WhatsApp/FB/X vean los meta OG en el HTML inicial. Los
   // listings NO se hidratan server-side (requieren la Marketplace SDK del
@@ -514,12 +545,56 @@ const StorefrontPageComponent = props => {
 
       <section id="catalogo" className={css.catalog}>
         {listings?.length ? (
-          <FeaturedListings
-            title={`Productos y servicios de ${seller.displayName}`}
-            seeAllLabel="Ver todos"
-            seeAllHref={`/s?authorId=${seller.id}`}
-            items={listings}
-          />
+          <>
+            {availableCategoriesInStore.length > 1 ? (
+              <div
+                className={css.categoryPills}
+                role="tablist"
+                aria-label="Filtrar catálogo por categoría"
+              >
+                <button
+                  type="button"
+                  role="tab"
+                  aria-selected={activeCategory === 'all'}
+                  className={classNames(css.categoryPill, {
+                    [css.categoryPillActive]: activeCategory === 'all',
+                  })}
+                  onClick={() => setActiveCategory('all')}
+                >
+                  Todas ({listings.length})
+                </button>
+                {availableCategoriesInStore.map(id => {
+                  const count = listings.filter(l => l.categoryLevel1 === id).length;
+                  return (
+                    <button
+                      key={id}
+                      type="button"
+                      role="tab"
+                      aria-selected={activeCategory === id}
+                      className={classNames(css.categoryPill, {
+                        [css.categoryPillActive]: activeCategory === id,
+                      })}
+                      onClick={() => setActiveCategory(id)}
+                    >
+                      {CATEGORY_LABEL_BY_ID[id]} ({count})
+                    </button>
+                  );
+                })}
+              </div>
+            ) : null}
+            {filteredListings.length ? (
+              <FeaturedListings
+                title={`Productos y servicios de ${seller.displayName}`}
+                items={filteredListings}
+              />
+            ) : (
+              <div className={css.catalogEmpty}>
+                <p className={css.catalogEmptyText}>
+                  No hay productos en esta categoría.
+                </p>
+              </div>
+            )}
+          </>
         ) : (
           <div className={css.catalogEmpty}>
             <p className={css.catalogEmptyText}>

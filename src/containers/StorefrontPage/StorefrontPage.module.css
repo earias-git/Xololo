@@ -512,6 +512,44 @@
   font-size: 14px;
 }
 
+/* XOLOLO 2026-12-16 — pills de filtro por categoría dentro del
+   catálogo del storefront. Reemplazan el link "Ver todos" que
+   mandaba a SearchPage (perdía el branding del seller). */
+.categoryPills {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  padding: 0 16px 16px;
+  max-width: 1200px;
+  margin: 0 auto;
+}
+.categoryPill {
+  padding: 8px 16px;
+  background: #fff;
+  border: 1px solid #e5e7eb;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #374151;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  min-height: 36px;
+  font-family: inherit;
+}
+.categoryPill:hover {
+  border-color: var(--xf-color-primary, #1f8f52);
+  color: var(--xf-color-primary, #1f8f52);
+}
+.categoryPillActive {
+  background: var(--xf-color-primary, #1f8f52);
+  border-color: var(--xf-color-primary, #1f8f52);
+  color: #fff;
+}
+.categoryPillActive:hover {
+  background: var(--xf-color-primary, #1f8f52);
+  color: #fff;
+}
+
 /* ---------- Calendar placeholder ---------- */
 .calendar {
   background-color: #ffffff;
