@@ -68,6 +68,25 @@
   color: var(--colorGrey700);
 }
 
+/* XOLOLO 2026-12-16 — bloque CFDI 4.0: 4 campos adicionales (RFC,
+   razón social, régimen, CP) solo visibles cuando hasRfc=true. */
+.cfdiBlock {
+  margin: 14px 0 0 28px;
+  padding: 14px;
+  background: var(--colorGrey50, #f8f8f8);
+  border-radius: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.cfdiIntro {
+  margin: 0 0 4px;
+  font-size: 13px;
+  line-height: 1.45;
+  color: var(--colorGrey700);
+}
+
 .declaration {
   margin: 0 0 18px;
   padding: 10px 12px;

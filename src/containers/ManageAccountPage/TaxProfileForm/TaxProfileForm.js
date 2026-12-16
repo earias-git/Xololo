@@ -2,11 +2,39 @@ import React from 'react';
 import { Form as FinalForm } from 'react-final-form';
 import classNames from 'classnames';
 
-import { Button, FieldCheckbox, FieldRadioButton, Form, H4 } from '../../../components';
-import { PERSON_TYPES, PERSON_TYPE_OPTIONS } from '../../../util/xololoTaxProfile';
+import {
+  Button,
+  FieldCheckbox,
+  FieldRadioButton,
+  FieldSelect,
+  FieldTextInput,
+  Form,
+  H4,
+} from '../../../components';
+import {
+  PERSON_TYPES,
+  PERSON_TYPE_OPTIONS,
+  validateTaxProfilePayload,
+} from '../../../util/xololoTaxProfile';
 import { SELLER_MODES } from '../../../util/xololoSellerMode';
+import {
+  REGIMEN_FISCAL_OPTIONS,
+  REGIMEN_FISCAL_ORDER,
+} from '../../../config/satCfdiCatalogs';
 
 import css from './TaxProfileForm.module.css';
+
+// XOLOLO 2026-12-16 — labels de error reutilizables para los 4 campos
+// CFDI 4.0 nuevos. Los valores vienen del motor
+// validateTaxProfilePayload — si cambia ese contrato, actualizar aquí.
+const ERROR_MESSAGES = {
+  required: 'Requerido para timbrar CFDI',
+  invalid_format: 'Formato inválido',
+  inconsistent_with_person_type: 'Este régimen no corresponde al tipo de persona declarado',
+};
+
+const regimenesParaPersonType = personType =>
+  REGIMEN_FISCAL_ORDER.filter(code => REGIMEN_FISCAL_OPTIONS[code].personType === personType);
 
 // XOLOLO: formulario del perfil fiscal del seller.
 //
@@ -21,6 +49,7 @@ import css from './TaxProfileForm.module.css';
 const TaxProfileForm = props => (
   <FinalForm
     {...props}
+    validate={validateTaxProfilePayload}
     render={formRenderProps => {
       const {
         className,
@@ -42,6 +71,11 @@ const TaxProfileForm = props => (
       // (Art. 9 IV LIVA sólo aplica a quien NO tiene actividad empresarial).
       const effectivePersonType = isCasual ? PERSON_TYPES.INDIVIDUAL : values?.personType;
       const needsRfc = effectivePersonType !== PERSON_TYPES.INDIVIDUAL;
+      // Catálogo de regímenes filtrado por el personType declarado:
+      // evita que PF intente registrar 601 (PM) o viceversa.
+      const availableRegimenes = effectivePersonType
+        ? regimenesParaPersonType(effectivePersonType)
+        : [];
 
       return (
         <Form className={classes} onSubmit={handleSubmit}>
@@ -105,6 +139,61 @@ const TaxProfileForm = props => (
                 sobre cada venta hasta que lo registres. En cuanto lo tengas, actualízalo aquí para
                 dejar de pagar de más.
               </p>
+
+              {/* XOLOLO 2026-12-16 — 4 campos CFDI 4.0 requeridos por
+                  el PAC para timbrar el CFDI de Ingreso que emite el
+                  seller al buyer. Solo visibles cuando marca hasRfc. */}
+              {values?.hasRfc ? (
+                <div className={css.cfdiBlock}>
+                  <p className={css.cfdiIntro}>
+                    Necesitamos estos datos para generar tu CFDI de Ingreso cuando te compren.
+                    Deben coincidir exactamente con tu Constancia de Situación Fiscal del SAT.
+                  </p>
+                  <FieldTextInput
+                    id="taxProfile_rfc"
+                    name="rfc"
+                    type="text"
+                    label="RFC"
+                    placeholder={
+                      effectivePersonType === PERSON_TYPES.MORAL ? 'XXX010101XX0' : 'XXXX010101XX0'
+                    }
+                    format={v => (typeof v === 'string' ? v.toUpperCase() : v)}
+                    formatOnBlur
+                    validate={() => undefined}
+                  />
+                  <FieldTextInput
+                    id="taxProfile_razonSocial"
+                    name="razonSocial"
+                    type="text"
+                    label="Razón social / Nombre fiscal"
+                    placeholder={
+                      effectivePersonType === PERSON_TYPES.MORAL
+                        ? 'XOLOLO TECNOLOGIAS SA DE CV'
+                        : 'NOMBRE APELLIDO1 APELLIDO2'
+                    }
+                  />
+                  <FieldSelect
+                    id="taxProfile_regimenFiscal"
+                    name="regimenFiscal"
+                    label="Régimen fiscal"
+                  >
+                    <option value="">— Elige tu régimen —</option>
+                    {availableRegimenes.map(code => (
+                      <option key={code} value={code}>
+                        {REGIMEN_FISCAL_OPTIONS[code].label}
+                      </option>
+                    ))}
+                  </FieldSelect>
+                  <FieldTextInput
+                    id="taxProfile_cpFiscal"
+                    name="cpFiscal"
+                    type="text"
+                    label="Código postal del domicilio fiscal"
+                    placeholder="04000"
+                    maxLength={5}
+                  />
+                </div>
+              ) : null}
             </div>
           ) : null}
 

@@ -1,4 +1,5 @@
 import { PERSON_TYPES } from './xololoPayout';
+import { isValidRFC, isValidCP, REGIMEN_FISCAL_OPTIONS } from '../config/satCfdiCatalogs';
 
 // XOLOLO: perfil fiscal del seller.
 //
@@ -9,10 +10,20 @@ import { PERSON_TYPES } from './xololoPayout';
 //
 // Shape persistido en currentUser.attributes.profile.protectedData.xololoTaxProfile:
 //   {
-//     personType: 'particular' | 'pf_empresarial' | 'persona_moral',
+//     personType: 'individual' | 'physical_business' | 'moral',
 //     hasRfc: true | false,
+//     // XOLOLO 2026-12-16 — nuevos campos CFDI 4.0 (requeridos por el
+//     // PAC para timbrar el CFDI de Ingreso del seller al buyer):
+//     rfc: 'ARAE720615AB1',          // string o null — literal, 12/13 chars
+//     razonSocial: 'ENRIQUE ARIAS',  // string o null — nombre fiscal exacto
+//     regimenFiscal: '626',          // código SAT (REGIMEN_FISCAL_OPTIONS)
+//     cpFiscal: '04000',             // CP del domicilio fiscal, 5 dígitos
 //     declaredAt: '2026-10-18T...',
 //   }
+//
+// Backwards compat: perfiles viejos sin los 4 campos nuevos siguen
+// funcionando; el preview simplemente no muestra razón social ni CP.
+// Los campos se marcan como requeridos SOLO cuando hasRfc=true.
 //
 // Interpretación legal (apegada a lo estricto, acordada con el usuario).
 // Los nombres técnicos (individual / physical_business / moral) vienen del
@@ -75,6 +86,10 @@ export const PERSON_TYPE_OPTIONS = [
 export const DEFAULT_TAX_PROFILE = {
   personType: PERSON_TYPES.PHYSICAL_BUSINESS,
   hasRfc: true,
+  rfc: null,
+  razonSocial: null,
+  regimenFiscal: null,
+  cpFiscal: null,
   declaredAt: null,
 };
 
@@ -88,16 +103,91 @@ export const getTaxProfile = currentUser => {
   return {
     personType: stored.personType || DEFAULT_TAX_PROFILE.personType,
     hasRfc: typeof stored.hasRfc === 'boolean' ? stored.hasRfc : DEFAULT_TAX_PROFILE.hasRfc,
+    rfc: stored.rfc || null,
+    razonSocial: stored.razonSocial || null,
+    regimenFiscal: stored.regimenFiscal || null,
+    cpFiscal: stored.cpFiscal || null,
     declaredAt: stored.declaredAt || null,
   };
 };
 
 /**
+ * Normaliza el RFC al formato canónico (uppercase, sin espacios).
+ */
+const normalizeRfc = rfc =>
+  typeof rfc === 'string' ? rfc.trim().toUpperCase().replace(/\s+/g, '') : null;
+
+/**
  * Construye el payload a persistir en profile.protectedData.xololoTaxProfile
  * desde los valores del TaxProfileForm.
+ *
+ * Si hasRfc=false → limpia los 4 campos fiscales (RFC, razón, régimen, CP)
+ * para evitar datos inconsistentes.
  */
-export const buildTaxProfilePayload = values => ({
-  personType: values?.personType || DEFAULT_TAX_PROFILE.personType,
-  hasRfc: !!values?.hasRfc,
-  declaredAt: new Date().toISOString(),
-});
+export const buildTaxProfilePayload = values => {
+  const personType = values?.personType || DEFAULT_TAX_PROFILE.personType;
+  const hasRfc = !!values?.hasRfc;
+  const base = {
+    personType,
+    hasRfc,
+    declaredAt: new Date().toISOString(),
+  };
+  if (!hasRfc) {
+    return { ...base, rfc: null, razonSocial: null, regimenFiscal: null, cpFiscal: null };
+  }
+  return {
+    ...base,
+    rfc: normalizeRfc(values?.rfc),
+    razonSocial: values?.razonSocial ? String(values.razonSocial).trim() : null,
+    regimenFiscal: values?.regimenFiscal || null,
+    cpFiscal: values?.cpFiscal ? String(values.cpFiscal).trim() : null,
+  };
+};
+
+/**
+ * Valida un payload de perfil fiscal antes de persistir. Devuelve
+ * un objeto con errores por campo (shape compatible con Final Form).
+ * Vacío = válido.
+ */
+export const validateTaxProfilePayload = values => {
+  const errors = {};
+  const hasRfc = !!values?.hasRfc;
+  if (!values?.personType) errors.personType = 'required';
+
+  if (hasRfc) {
+    if (!values.rfc) {
+      errors.rfc = 'required';
+    } else if (!isValidRFC(values.rfc)) {
+      errors.rfc = 'invalid_format';
+    }
+    if (!values.razonSocial || String(values.razonSocial).trim().length < 2) {
+      errors.razonSocial = 'required';
+    }
+    if (!values.regimenFiscal || !REGIMEN_FISCAL_OPTIONS[values.regimenFiscal]) {
+      errors.regimenFiscal = 'required';
+    } else {
+      // Consistencia régimen ↔ personType.
+      const expected = REGIMEN_FISCAL_OPTIONS[values.regimenFiscal].personType;
+      if (values.personType && values.personType !== expected) {
+        errors.regimenFiscal = 'inconsistent_with_person_type';
+      }
+    }
+    if (!values.cpFiscal) {
+      errors.cpFiscal = 'required';
+    } else if (!isValidCP(values.cpFiscal)) {
+      errors.cpFiscal = 'invalid_format';
+    }
+  }
+  return errors;
+};
+
+/**
+ * ¿El perfil tiene los 4 campos CFDI 4.0 completos y válidos? Lo usan
+ * los gates de publish/payout para decidir si el seller puede operar
+ * en el régimen con retenciones + CFDI.
+ */
+export const isTaxProfileCfdiReady = profile => {
+  if (!profile) return false;
+  if (!profile.hasRfc) return false;
+  return Object.keys(validateTaxProfilePayload(profile)).length === 0;
+};
