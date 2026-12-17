@@ -147,36 +147,68 @@ const ensureListingBelongsToAdmin = async (isdk, listingId, adminId) => {
 // Devuelve null si OK, o un error-response (409 plan_required) para
 // enviar al cliente.
 const { isPublishableStatus } = require('../api-util/publicationGate');
+const {
+  canPublishByTaxProfile,
+  CANNOT_PUBLISH_TAX_REASONS,
+} = require('../api-util/taxProfileGate');
 
-const ensureAdminCanPublish = async (isdk, adminId) => {
+// Lee el profile del admin una vez y lo pasa a ambos gates (plan +
+// perfil CFDI). Devuelve `{ profile: null, errorResponse: {...} }` si
+// la lectura falló (fail-close del plan gate). Centralizar la fetch
+// evita pegarle 2 veces a la API al Integration SDK.
+const fetchAdminProfile = async (isdk, adminId) => {
   try {
     const resp = await isdk.users.show({ id: adminId });
-    const profile = resp.data.data?.attributes?.profile || {};
-    const sellerMode = profile.publicData?.sellerMode;
-    if (sellerMode === 'casual_reseller') return null;
-
-    const sub = profile.metadata?.xololoSubscription || {};
-    if (isPublishableStatus(sub.status)) return null;
-
-    return {
-      status: 409,
-      body: {
-        error: 'plan_required',
-        detail: 'admin_plan_not_active',
-        subscriptionStatus: sub.status || 'none',
-      },
-    };
+    return { profile: resp.data.data?.attributes?.profile || {}, error: null };
   } catch (e) {
-    // Fail-close: si no podemos verificar el plan, bloqueamos el
-    // publish. Mejor un falso negativo (el admin reintenta) que
-    // dejar publicar con plan cancelado.
     // eslint-disable-next-line no-console
-    console.error(`[team-as.ensureAdminCanPublish] no se pudo leer admin ${adminId}:`, e?.message);
+    console.error(`[team-as.fetchAdminProfile] no se pudo leer admin ${adminId}:`, e?.message);
+    return { profile: null, error: e };
+  }
+};
+
+const ensureAdminCanPublish = profile => {
+  if (!profile) {
+    // Fail-close.
     return {
       status: 409,
       body: { error: 'plan_required', detail: 'verification_failed' },
     };
   }
+  const sellerMode = profile.publicData?.sellerMode;
+  if (sellerMode === 'casual_reseller') return null;
+
+  const sub = profile.metadata?.xololoSubscription || {};
+  if (isPublishableStatus(sub.status)) return null;
+
+  return {
+    status: 409,
+    body: {
+      error: 'plan_required',
+      detail: 'admin_plan_not_active',
+      subscriptionStatus: sub.status || 'none',
+    },
+  };
+};
+
+// XOLOLO 2026-12-17 — Gate antifraude fiscal server-side. Patrón espejo
+// del plan gate (ADR-007 PR 2). Un colaborador podría forzar el POST
+// con el admin sin perfil CFDI completo (bypass del modal del wizard).
+// Validamos el perfil fiscal del admin aquí también.
+//
+// Fail-open cuando profile es null: si ya falló la lectura, el plan
+// gate de arriba ya devolvió 409. No duplicamos el error.
+const ensureAdminCanPublishByTaxProfile = profile => {
+  if (!profile) return null;
+  const check = canPublishByTaxProfile(profile);
+  if (check.allowed) return null;
+  return {
+    status: 409,
+    body: {
+      error: 'tax_profile_required',
+      detail: check.reason || CANNOT_PUBLISH_TAX_REASONS.INCOMPLETE_CFDI_PROFILE,
+    },
+  };
 };
 
 // ============================================================
@@ -382,14 +414,25 @@ const publishDraft = async (req, res) => {
     const guard = await ensureListingBelongsToAdmin(isdk, listingId, req.actingAs.adminId);
     if (guard) return res.status(guard.status).json(guard.body);
 
-    // ADR-007 PR 2: gate defensivo server-side. Aunque PR 1 ya mostró
-    // el modal en el UI, un colaborador podría forzar el POST con el
-    // admin sin plan activo (bypass de UI). Validamos el plan del
-    // admin aquí también.
-    const planGuard = await ensureAdminCanPublish(isdk, req.actingAs.adminId);
+    // ADR-007 PR 2 + 2026-12-17: gates defensivos server-side. Aunque
+    // los PR 1 ya mostraron los modales en el UI, un colaborador podría
+    // forzar el POST con el admin sin plan activo o sin perfil CFDI
+    // completo (bypass de UI). Validamos ambos aquí también.
+    //
+    // Orden: plan → perfil CFDI (mismo orden que en EditListingWizard).
+    // Fetch del admin UNA sola vez y se reusa.
+    const { profile: adminProfile } = await fetchAdminProfile(isdk, req.actingAs.adminId);
+
+    const planGuard = ensureAdminCanPublish(adminProfile);
     if (planGuard) {
       auditOk(req, 'listing.publish', { listingId, blocked: 'plan_required' }, 'blocked');
       return res.status(planGuard.status).json(planGuard.body);
+    }
+
+    const taxGuard = ensureAdminCanPublishByTaxProfile(adminProfile);
+    if (taxGuard) {
+      auditOk(req, 'listing.publish', { listingId, blocked: 'tax_profile_required' }, 'blocked');
+      return res.status(taxGuard.status).json(taxGuard.body);
     }
 
     // XOLOLO E9 fase 3: quitamos el marker xololoWizardDraft para que
