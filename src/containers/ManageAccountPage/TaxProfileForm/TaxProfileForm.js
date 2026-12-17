@@ -207,7 +207,7 @@ const TaxProfileForm = props => (
                     label="Razón social / Nombre fiscal"
                     placeholder={
                       effectivePersonType === PERSON_TYPES.MORAL
-                        ? 'XOLOLO TECNOLOGIAS SA DE CV'
+                        ? 'MI EMPRESA SA DE CV'
                         : 'NOMBRE APELLIDO1 APELLIDO2'
                     }
                   />

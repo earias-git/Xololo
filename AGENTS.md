@@ -207,6 +207,13 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   (`/comunidad/X`, `/region/X`, `/programa/X`). Primera comunidad
   oficial: OPF – Sector Verde. Taxonomía inicial en
   `docs/TAXONOMIA_SECTOR_VERDE.md`.
+- **Entidad legal Xololo** — Razón social oficial: **Xololo de México,
+  S. de R.L. de C.V.** (constituida 5-dic-2026, Cuernavaca, Morelos).
+  Datos canónicos en `src/config/xololoLegal.js`, PDFs del acta en
+  `legal/`. RFC PENDIENTE (lo pasará el usuario cuando lo tenga; hasta
+  entonces Xololo no puede timbrar CFDI). **NO hardcodear otra razón
+  social** en correos, CFDI, footer, Términos — importar siempre de
+  `xololoLegal.js`.
 - **ADR-012** — Zona fronteriza IVA 8% requiere **doble verificación**:
   padrón estático de 44N+~23S municipios (catálogo
   `src/util/xololoFronteraCatalog.js` LOCKED) + padrón dinámico SAT
