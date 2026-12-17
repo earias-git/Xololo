@@ -7,6 +7,7 @@ import {
   TAX_CLASSIFICATIONS,
   getClassificationByCode,
 } from '../../util/xololoTaxClassification';
+import { isArt9IVCompatibleWithRegimen } from '../../util/xololoRegimenFiscal';
 
 import css from './TaxClassificationField.module.css';
 
@@ -40,9 +41,11 @@ import css from './TaxClassificationField.module.css';
 //   acceptanceName: nombre del field del checkbox de manifiesto (default 'taxClassificationAccepted').
 //   values: form values (necesarios para el render condicional).
 //   condition: 'new' | 'used' — se usa para filtrar el catálogo o esconder la UI.
-//   personType: 'individual' | 'physical_business' | 'moral' — Art. 9 IV
-//     SÓLO aplica a particulares. Un store seller comercial con producto
-//     usado no califica a esa exención.
+//   sellerMode + regimenFiscal: ADR-010. Art. 9-IV SÓLO aplica a quien
+//     NO enajena como empresa. El régimen fiscal SAT es la fuente de
+//     verdad (hoy auto-declarado por el seller; mañana validado con
+//     Constancia SAT por Gigstack). Se deriva el personType efectivo
+//     internamente; `personType` auto-declarado se ignora.
 const DECLARATION_TERMS_VERSION = 'v1-2026-10';
 
 const TaxClassificationField = props => {
@@ -53,16 +56,24 @@ const TaxClassificationField = props => {
     acceptanceName = 'taxClassificationAccepted',
     values = {},
     condition,
-    personType, // reservado para futuras reglas por persona
+    sellerMode,
+    regimenFiscal,
   } = props;
-  // personType se recibe para posibles reglas futuras; no se usa hoy.
-  void personType;
 
   const isUsed = condition === 'used';
   const isEnabled = !!values[checkboxName];
   const selectedCode = values[codeName];
   const selectedEntry = getClassificationByCode(selectedCode);
   const acceptanceChecked = !!values[acceptanceName];
+
+  // ADR-010: ¿este seller puede siquiera declarar Art. 9-IV? Sólo si su
+  // régimen efectivo lo compatibiliza (no es empresa). casual_reseller
+  // siempre califica; en store se mira el régimen fiscal literal.
+  // Art. 9-IV solo es ofrecible a quien no enajena como empresa.
+  // casual_reseller siempre califica (declaración de ocasionalidad);
+  // store depende del régimen fiscal del perfil.
+  const art9IVAllowed =
+    sellerMode === 'casual_reseller' || isArt9IVCompatibleWithRegimen(regimenFiscal);
 
   // XOLOLO: auto-selección al marcar 'Usado / segunda mano'.
   // Cuando `condition` pasa a 'used':
@@ -76,13 +87,15 @@ const TaxClassificationField = props => {
   const form = useForm();
   useEffect(() => {
     if (!form) return;
-    if (isUsed) {
+    if (isUsed && art9IVAllowed) {
+      // Auto-marca Art. 9-IV solo si el régimen lo permite.
       if (!isEnabled) form.change(checkboxName, true);
       if (!selectedCode) form.change(codeName, TAX_CLASSIFICATIONS.EXENTO_9_IV);
       if (!acceptanceChecked) form.change(acceptanceName, true);
     } else {
-      // condition !== 'used' — si estaba Art. 9 IV, limpiar porque no
-      // puede aplicar a producto nuevo.
+      // condition !== 'used' O régimen empresarial — si estaba Art. 9
+      // IV, limpiar. ADR-010: el régimen empresarial invalida un
+      // override Art. 9-IV aunque haya sido aprobado antes por OPS.
       if (selectedCode === TAX_CLASSIFICATIONS.EXENTO_9_IV) {
         form.change(codeName, '');
         form.change(checkboxName, false);
@@ -90,14 +103,15 @@ const TaxClassificationField = props => {
       }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isUsed]);
+  }, [isUsed, art9IVAllowed]);
 
-  // Catálogo del dropdown: Art. 9 IV sólo aparece si condition='used';
-  // en 'new' lo filtra out porque es incompatible con producto nuevo.
+  // Catálogo del dropdown. Art. 9-IV requiere condition=used Y régimen
+  // no empresarial (ADR-010); cualquier otra combinación la oculta.
   const renderOption = code => {
     const entry = getClassificationByCode(code);
     if (!entry) return null;
     if (entry.requiresUsed && !isUsed) return null;
+    if (code === TAX_CLASSIFICATIONS.EXENTO_9_IV && !art9IVAllowed) return null;
     return (
       <option key={code} value={code}>
         {entry.label}

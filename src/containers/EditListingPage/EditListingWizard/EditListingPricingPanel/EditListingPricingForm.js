@@ -27,8 +27,10 @@ import {
   LISTING_CONDITION_OPTIONS,
   SELLER_MODES,
   getUsedGoodsNotice,
+  isManualOverrideStillValidForRegimen,
   resolveUsedGoodsOverride,
 } from '../../../../util/xololoSellerMode';
+import { getEffectivePersonType } from '../../../../util/xololoRegimenFiscal';
 import {
   NOTICE as USED_CONDITION_NOTICE,
   USED_CONDITION_OPTIONS,
@@ -299,7 +301,8 @@ export const EditListingPricingForm = props => (
             formId={formId}
             values={formValues}
             condition={effectiveCondition}
-            personType={sellerTaxProfile?.personType}
+            sellerMode={sellerMode}
+            regimenFiscal={sellerTaxProfile?.regimenFiscal}
           />
 
           {/* XOLOLO: preview del payout del seller. Client-only,
@@ -312,20 +315,31 @@ export const EditListingPricingForm = props => (
             //  1) Clasificación especial declarada manualmente (en revisión)
             //  2) Resolución automática por condición usado + particular
             //  3) Default de la categoría (lo computa el preview)
+            // ADR-010: invalidamos EXENTO_9_IV manual aunque esté
+            // aprobado en OPS, si el régimen es empresarial.
             const hasSpecial = !!formValues?.hasTaxSpecialClassification;
-            const manual = hasSpecial
+            const manualRaw = hasSpecial
               ? getClassificationByCode(formValues?.taxClassificationCode)
               : null;
+            const manual = isManualOverrideStillValidForRegimen(
+              formValues?.taxClassificationCode,
+              { regimenFiscal: sellerTaxProfile?.regimenFiscal, sellerMode }
+            )
+              ? manualRaw
+              : null;
+            // ADR-010: derivamos del régimen fiscal + sellerMode.
             const auto = !manual
               ? resolveUsedGoodsOverride({
                   condition: effectiveCondition,
-                  personType: sellerTaxProfile?.personType,
+                  sellerMode,
+                  regimenFiscal: sellerTaxProfile?.regimenFiscal,
                 })
               : null;
             const override = manual || auto;
             const notice = getUsedGoodsNotice({
               condition: effectiveCondition,
-              personType: sellerTaxProfile?.personType,
+              sellerMode,
+              regimenFiscal: sellerTaxProfile?.regimenFiscal,
             });
             return (
               <XoloPayoutPreview
@@ -336,7 +350,10 @@ export const EditListingPricingForm = props => (
                 ivaMode={override?.ivaMode}
                 taxActivity={override?.taxActivity}
                 ivaArticle={override?.ivaArticle}
-                personType={sellerTaxProfile?.personType}
+                personType={getEffectivePersonType({
+                  sellerMode,
+                  regimenFiscal: sellerTaxProfile?.regimenFiscal,
+                })}
                 hasRfc={sellerTaxProfile?.hasRfc}
                 usedGoodsNotice={notice}
                 sellerMode={sellerMode}

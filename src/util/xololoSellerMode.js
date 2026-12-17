@@ -29,6 +29,10 @@
 
 import { PERSON_TYPES } from './xololoPayout';
 import { TAX_CLASSIFICATIONS, getClassificationByCode } from './xololoTaxClassification';
+import {
+  getEffectivePersonType,
+  isArt9IVCompatibleWithRegimen,
+} from './xololoRegimenFiscal';
 
 export const SELLER_MODES = {
   STORE: 'store',
@@ -70,31 +74,49 @@ export const isCasualReseller = currentUser =>
   getSellerMode(currentUser) === SELLER_MODES.CASUAL_RESELLER;
 
 /**
+ * Resuelve el personType efectivo a partir de la entrada. ADR-010:
+ * el régimen fiscal SAT es la fuente de verdad. Si el caller pasa
+ * `regimenFiscal` y/o `sellerMode`, el valor se deriva vía
+ * getEffectivePersonType. Si sólo pasa `personType` (callers legacy que
+ * aún no migraron), se usa ese valor tal cual. Nueva llamada preferida:
+ *   resolveUsedGoodsOverride({ condition, sellerMode, regimenFiscal })
+ */
+const resolveEffectivePersonType = ({ sellerMode, regimenFiscal, personType }) => {
+  if (sellerMode != null || regimenFiscal != null) {
+    return getEffectivePersonType({ sellerMode, regimenFiscal });
+  }
+  return personType;
+};
+
+/**
  * Resuelve el override fiscal AUTOMÁTICO que corresponde cuando el
  * artículo es usado. Retorna null cuando no debe aplicarse override
  * automático (el seller sigue en los defaults de categoría o en la
  * clasificación especial que haya declarado manualmente).
  *
- * Regla única (apegada a lo legal, acordada con el usuario):
+ * Regla (ADR-010, apegada al Art. 9-IV LIVA + Art. 16 CFF):
  *
- *   condition === 'used' AND personType === 'individual'
- *     → EXENTO_9_IV automático. NO requiere revisión humana porque la
- *       combinación es verificable: el seller firmó personType y la
- *       UI exige marcar condition=used. La exención se registra con
- *       auto=true para que /ops pueda auditar.
+ *   condition === 'used' AND effectivePersonType === 'individual'
+ *     → EXENTO_9_IV automático. "Individual" se deriva del régimen
+ *       fiscal SAT (hoy 616 "Sin obligaciones") O del sellerMode
+ *       'casual_reseller'. Nunca del personType auto-declarado.
  *
  *   Cualquier otra combinación → null (sin override automático).
  *     - Particular que vende nuevo: comercial normal.
  *     - PF empresarial o PM que vende usado: comercial normal.
- *       (El Art. 9 IV excluye explícitamente la enajenación habitual
- *       y por quien realiza actividades empresariales.)
+ *       (Art. 9-IV excluye expresamente a empresas.)
  *
- * El override manual (TaxClassificationField) sigue teniendo prioridad
- * sobre este cálculo cuando está `approved` en /ops.
+ * Nota de compatibilidad: el shim `resolveEffectivePersonType` acepta
+ * tanto `{sellerMode, regimenFiscal}` (preferido) como `{personType}`
+ * para no romper tests antiguos. Nuevos callers pasan sellerMode +
+ * regimenFiscal; personType auto-declarado se ignora cuando cualquiera
+ * de los otros 2 llega.
  */
-export const resolveUsedGoodsOverride = ({ condition, personType }) => {
+export const resolveUsedGoodsOverride = args => {
+  const { condition } = args;
   if (condition !== LISTING_CONDITIONS.USED) return null;
-  if (personType !== PERSON_TYPES.INDIVIDUAL) return null;
+  const effective = resolveEffectivePersonType(args);
+  if (effective !== PERSON_TYPES.INDIVIDUAL) return null;
   const entry = getClassificationByCode(TAX_CLASSIFICATIONS.EXENTO_9_IV);
   if (!entry) return null;
   return {
@@ -107,14 +129,38 @@ export const resolveUsedGoodsOverride = ({ condition, personType }) => {
 };
 
 /**
- * Mensaje educativo para el seller según la combinación condition
- * + personType. Útil para el preview cuando quiere comunicar POR QUÉ
- * su payout cambió (o no).
+ * ADR-010: ¿un override manual EXENTO_9_IV previamente aprobado por OPS
+ * sigue siendo compatible con el modo + régimen fiscal actual del seller?
+ *
+ *   - casual_reseller → siempre compatible (su modo garantiza no empresa).
+ *   - store → compatible solo si régimen ∈ {616} (no empresarial).
+ *
+ * Si incompatible, el motor ignora el override y se encola un ticket
+ * OPS al cambio de régimen (hook en ManageAccountPage, follow-up).
  */
-export const getUsedGoodsNotice = ({ condition, personType }) => {
-  if (condition !== LISTING_CONDITIONS.USED) return null;
+export const isManualOverrideStillValidForRegimen = (
+  overrideCode,
+  { regimenFiscal, sellerMode } = {}
+) => {
+  if (overrideCode !== TAX_CLASSIFICATIONS.EXENTO_9_IV) return true;
+  if (sellerMode === SELLER_MODES.CASUAL_RESELLER) return true;
+  return isArt9IVCompatibleWithRegimen(regimenFiscal);
+};
 
-  if (personType === PERSON_TYPES.INDIVIDUAL) {
+/**
+ * Mensaje educativo para el seller según la combinación condition
+ * + personType efectivo. Útil para el preview cuando quiere comunicar
+ * POR QUÉ su payout cambió (o no).
+ *
+ * Signatura preferida: { condition, sellerMode, regimenFiscal }.
+ * Signatura legacy: { condition, personType } — sigue funcionando.
+ */
+export const getUsedGoodsNotice = args => {
+  const { condition } = args;
+  if (condition !== LISTING_CONDITIONS.USED) return null;
+  const effectivePersonType = resolveEffectivePersonType(args);
+
+  if (effectivePersonType === PERSON_TYPES.INDIVIDUAL) {
     return {
       kind: 'exempt',
       text:
@@ -123,7 +169,7 @@ export const getUsedGoodsNotice = ({ condition, personType }) => {
         'Recibes el 100% del precio (menos la comisión de Xololo).',
     };
   }
-  if (personType === PERSON_TYPES.PHYSICAL_BUSINESS) {
+  if (effectivePersonType === PERSON_TYPES.PHYSICAL_BUSINESS) {
     return {
       kind: 'commercial',
       text:
@@ -132,7 +178,7 @@ export const getUsedGoodsNotice = ({ condition, personType }) => {
         'IVA 16% y Xololo retiene ISR 113-A.',
     };
   }
-  if (personType === PERSON_TYPES.MORAL) {
+  if (effectivePersonType === PERSON_TYPES.MORAL) {
     return {
       kind: 'commercial',
       text:

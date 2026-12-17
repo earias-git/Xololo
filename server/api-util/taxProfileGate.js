@@ -38,6 +38,21 @@ const ALLOWED_REGIMENES_FISCALES = new Set([
   '616', // PF — Sin obligaciones fiscales
 ]);
 
+// XOLOLO ADR-010 — Regímenes que estructuralmente califican como
+// "empresa" para Art. 9-IV LIVA (ver Art. 16 CFF). LOCKED: debe espejar
+// ENTERPRISE_REGIMENES de src/util/xololoRegimenFiscal.js.
+const ENTERPRISE_REGIMENES = new Set(['601', '603', '612', '621', '626']);
+
+/**
+ * ADR-010: ¿el régimen implica enajenar como "empresa"? Null/vacío =
+ * fail-close (asumimos empresa).
+ */
+const isEnterpriseRegimen = regimenCode => {
+  if (!regimenCode) return true;
+  if (regimenCode === '616') return false;
+  return true;
+};
+
 const CANNOT_PUBLISH_TAX_REASONS = {
   INCOMPLETE_CFDI_PROFILE: 'incomplete_cfdi_profile',
 };
@@ -115,5 +130,7 @@ module.exports = {
   isValidRFC,
   isValidCP,
   ALLOWED_REGIMENES_FISCALES,
+  ENTERPRISE_REGIMENES,
+  isEnterpriseRegimen,
   CANNOT_PUBLISH_TAX_REASONS,
 };

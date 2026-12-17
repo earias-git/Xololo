@@ -207,6 +207,18 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   (`/comunidad/X`, `/region/X`, `/programa/X`). Primera comunidad
   oficial: OPF – Sector Verde. Taxonomía inicial en
   `docs/TAXONOMIA_SECTOR_VERDE.md`.
+- **ADR-010** — IVA en usado: fuente de verdad = régimen fiscal SAT.
+  `ENTERPRISE_REGIMENES = {601, 603, 612, 621, 626}` en
+  `src/util/xololoRegimenFiscal.js` y espejo en
+  `server/api-util/taxProfileGate.js`. `personType` auto-declarado NO
+  participa en el motor fiscal — se deriva del régimen vía
+  `derivePersonTypeFromRegimen`. Default sin régimen = MORAL (fail-close
+  → IVA 16%). casual_reseller siempre INDIVIDUAL (su modo manda).
+  `TaxClassificationField` oculta Art. 9-IV cuando régimen empresarial;
+  override manual EXENTO_9_IV previamente aprobado por OPS queda
+  **invalidado** si el seller cambió a régimen empresarial
+  (`isManualOverrideStillValidForRegimen`). **NO** mover la lista ni el
+  default sin ADR + opinión fiscalista.
 - **ADR-007** — Publish gated por plan activo. Preview SIEMPRE
   libre (cualquier user autenticado completa el wizard y guarda
   draft). Publish requiere plan activo: `casual_reseller` exento;
