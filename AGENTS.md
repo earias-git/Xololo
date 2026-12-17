@@ -207,6 +207,16 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   (`/comunidad/X`, `/region/X`, `/programa/X`). Primera comunidad
   oficial: OPF – Sector Verde. Taxonomía inicial en
   `docs/TAXONOMIA_SECTOR_VERDE.md`.
+- **ADR-011** — Retenciones de plataforma 2027 (LIF 2027 Art. 25 VI/IX).
+  **LOCKED**: PM con RFC retiene **2.5% ISR plano** (LIF 2027 VI 2do
+  párrafo) y, con flag `withholdIvaFromPM` default OFF, 50% IVA causado.
+  PM sin RFC: 20% ISR. `IVA_MODES.FRONTERA='8%'` (DEFRFN/DEFRFS) con
+  retención proporcional 50% del causado (4% base con RFC, 8% sin).
+  Casual_reseller SIEMPRE exento. `applyWithholdings` default `false`
+  (master-switch global hasta registro SAT). **NO modificar tasas sin
+  opinión fiscalista + ADR update + commit cliente+server simultáneo.**
+  Skill obligatorio: `.claude/skills/retenciones-sat-2027/SKILL.md` —
+  leer ANTES de tocar `xololoPayout.js` / `withholdings.js` / preview.
 - **ADR-010** — IVA en usado: fuente de verdad = régimen fiscal SAT.
   `ENTERPRISE_REGIMENES = {601, 603, 612, 621, 626}` en
   `src/util/xololoRegimenFiscal.js` y espejo en

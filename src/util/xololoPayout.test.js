@@ -103,6 +103,39 @@ describe('xololoPayout', () => {
       expect(bd.subtotalSubunits).toBe(150000);
       expect(bd.ivaSubunits).toBe(0);
     });
+
+    it('splits price with 8% IVA when FRONTERA (DEFRFN/DEFRFS)', () => {
+      // $108 total = $100 base + $8 IVA 8%
+      const bd = computePayoutBreakdown({
+        priceSubunits: 10800,
+        ivaMode: IVA_MODES.FRONTERA,
+      });
+      expect(bd.subtotalSubunits).toBe(10000);
+      expect(bd.ivaSubunits).toBe(800);
+    });
+
+    it('retains proportional IVA on FRONTERA — 4% base con RFC (= 50% del 8%)', () => {
+      const bd = computePayoutBreakdown({
+        priceSubunits: 10800,
+        ivaMode: IVA_MODES.FRONTERA,
+        personType: PERSON_TYPES.PHYSICAL_BUSINESS,
+        hasRfc: true,
+        applyWithholdings: true,
+      });
+      expect(bd.retIvaPct).toBeCloseTo(0.04, 5); // 50% del 8% causado
+      expect(bd.retIvaSubunits).toBe(400); // $4 sobre $100
+    });
+
+    it('retains 8% base IVA on FRONTERA sin RFC (= 100% del 8%)', () => {
+      const bd = computePayoutBreakdown({
+        priceSubunits: 10800,
+        ivaMode: IVA_MODES.FRONTERA,
+        personType: PERSON_TYPES.PHYSICAL_BUSINESS,
+        hasRfc: false,
+        applyWithholdings: true,
+      });
+      expect(bd.retIvaPct).toBeCloseTo(0.08, 5);
+    });
   });
 
   describe('computePayoutBreakdown — retenciones', () => {
@@ -121,12 +154,44 @@ describe('xololoPayout', () => {
       expect(bd.retIsrPct).toBe(0);
     });
 
-    it('does not retain ISR for MORAL (persona moral) today', () => {
+    it('retains 2.5% ISR for MORAL con RFC (LIF 2027 Art. 25-VI plano)', () => {
       const bd = computePayoutBreakdown({
         ...base,
         personType: PERSON_TYPES.MORAL,
+        hasRfc: true,
       });
-      expect(bd.retIsrSubunits).toBe(0);
+      expect(bd.retIsrPct).toBeCloseTo(0.025, 5);
+      expect(bd.retIsrSubunits).toBe(2500); // $25 sobre $1,000
+    });
+
+    it('retains 20% ISR for MORAL sin RFC (LIF 2027 Art. 25-VI 3er párrafo)', () => {
+      const bd = computePayoutBreakdown({
+        ...base,
+        personType: PERSON_TYPES.MORAL,
+        hasRfc: false,
+      });
+      expect(bd.retIsrPct).toBeCloseTo(0.2, 5);
+    });
+
+    it('does NOT retain IVA from MORAL by default (flag withholdIvaFromPM OFF)', () => {
+      const bd = computePayoutBreakdown({
+        ...base,
+        personType: PERSON_TYPES.MORAL,
+        hasRfc: true,
+      });
+      expect(bd.retIvaSubunits).toBe(0);
+    });
+
+    it('retains 50% IVA from MORAL con RFC cuando flag withholdIvaFromPM ON', () => {
+      const bd = computePayoutBreakdown({
+        ...base,
+        ivaMode: IVA_MODES.GRAVADO,
+        personType: PERSON_TYPES.MORAL,
+        hasRfc: true,
+        withholdIvaFromPM: true,
+      });
+      // 50% del 16% causado = 8% de la base
+      expect(bd.retIvaPct).toBeCloseTo(0.08, 5);
     });
 
     it('retains 2.5% ISR for PF empresarial con RFC vendiendo bien general (LIF 2027 Art. 25-VI-a)', () => {

@@ -140,10 +140,17 @@ const XoloPayoutPreview = ({
   });
 
   const isGravado = ivaMode === IVA_MODES.GRAVADO;
+  const isFrontera = ivaMode === IVA_MODES.FRONTERA;
   const isExento = ivaMode === IVA_MODES.EXENTO;
   const isTasaCero = ivaMode === IVA_MODES.TASA_CERO;
   const hasShipping = bd.shippingSubunits > 0;
-  const defaultArticle = isGravado ? 'Art. 1 LIVA' : isTasaCero ? 'Art. 2-A LIVA' : 'Art. 9 LIVA';
+  const defaultArticle = isGravado
+    ? 'Art. 1 LIVA'
+    : isFrontera
+    ? 'Decreto Región Fronteriza (DOF 31-dic-2018)'
+    : isTasaCero
+    ? 'Art. 2-A LIVA'
+    : 'Art. 9 LIVA';
   const ivaArticleLabel = ivaArticle || defaultArticle;
 
   return (
@@ -215,10 +222,10 @@ const XoloPayoutPreview = ({
           <span className={css.article}>
             {personType === PERSON_TYPES.INDIVIDUAL
               ? '(particular — no es contribuyente LISR 113-A)'
-              : personType === PERSON_TYPES.MORAL
-              ? '(persona moral — LISR 113-A no aplica)'
               : !hasRfc
-              ? '(sin RFC — 20% fijo LISR 113-A)'
+              ? '(sin RFC — 20% LIF 2027 Art. 25-VI · 3er párrafo)'
+              : personType === PERSON_TYPES.MORAL
+              ? '(PM · 2.5% LIF 2027 Art. 25-VI — acreditable)'
               : `(LISR 113-A · ${
                   taxActivity === TAX_ACTIVITIES.HOSPEDAJE
                     ? 'hospedaje'
@@ -234,13 +241,13 @@ const XoloPayoutPreview = ({
         <span>
           − Retención IVA plataforma ({bd.labels.retIva}){' '}
           <span className={css.article}>
-            {!isGravado
+            {!isGravado && !isFrontera
               ? `(no causa IVA · ${ivaArticleLabel})`
               : personType === PERSON_TYPES.MORAL
-              ? '(persona moral — LIVA 18-J no aplica)'
+              ? '(PM · LIF 2027 Art. 25-IX pendiente confirmación fiscalista — 0% hoy)'
               : !hasRfc
               ? '(sin RFC — 100% del IVA causado)'
-              : '(LIVA 18-J · 50% del IVA causado)'}
+              : `(LIVA 18-J · 50% del IVA causado${isFrontera ? ' 8%' : ''})`}
           </span>
         </span>
         <span>−{money(bd.retIvaSubunits, currency)}</span>

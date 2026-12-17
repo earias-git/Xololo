@@ -142,34 +142,64 @@ const RET_ISR_PCT_BY_ACTIVITY = {
 
 const PCT_RET_ISR_NO_RFC = 0.2;
 
-// Tipo de persona del seller. Define si aplican retenciones por plataforma:
-//   - INDIVIDUAL (particular ocasional): NO contribuyente LISR 113-A, no se
-//     le retiene ISR. Si vende producto gravado 16% sí se le retiene IVA.
+// Tipo de persona del seller. Define si aplican retenciones por plataforma
+// según LIF 2027 Art. 25 fracc VI (ISR) y IX (IVA), vigente 1-ene-2027:
+//   - INDIVIDUAL (particular ocasional, Art. 9-IV LIVA): NO contribuyente
+//     LISR 113-A, no se le retiene ISR. En bien usado exento, tampoco IVA.
 //   - PHYSICAL_BUSINESS (PF con actividad empresarial): aplica tabla LISR
-//     113-A según actividad; sin RFC = 20% + IVA 16% (100% del causado).
-//   - MORAL (persona moral): LISR 113-A y LIVA 18-J NO le aplican hoy.
-//     Reforma LIF 2026 agregará ISR 4% + IVA 8% retenidos cuando entre.
+//     113-A según actividad (2.5% enajenación sustituido por LIF 2027 VI,
+//     2.1% transporte, 4% hospedaje); sin RFC = 20% + IVA 16% (100%).
+//   - MORAL (persona moral): LIF 2027 Art. 25-VI extiende el régimen de
+//     retención a PM. ISR 2.5% plano (sin distinción por actividad)
+//     acreditable contra pagos provisionales/anual; sin RFC = 20%. IVA
+//     50% por LIF 2027 Art. 25-IX-a DETRÁS DE FLAG (ver withholdIvaFromPM)
+//     hasta confirmación fiscalista del alcance exacto.
 export const PERSON_TYPES = {
   INDIVIDUAL: 'individual',
   PHYSICAL_BUSINESS: 'physical_business',
   MORAL: 'moral',
 };
 
-// Retención IVA por plataforma a personas físicas inscritas, LIVA 18-J.
-// 8% = 50% del IVA causado del 16%. Sólo aplica si el producto es gravado
-// Y el seller es PF (particular o empresarial inscrito). Para PM no aplica
-// hoy (reforma LIF 2026 lo cambiará). Sin RFC = 16% (100% del causado).
-const PCT_RET_IVA = 0.08;
-const PCT_RET_IVA_NO_RFC = 0.16;
+// Retención IVA por plataforma (LIVA 18-J + LIF 2027 Art. 25-IX): se
+// calcula como `0.5 * ivaRateCausado` con RFC, `1.0 * ivaRateCausado`
+// sin RFC. GRAVADO (16% causado): retiene 8%/16%. FRONTERA (8% causado,
+// estímulo DEFRFN/DEFRFS): retiene 4%/8%. Lógica inline en
+// computePayoutBreakdown — no se exponen constantes planas porque las
+// tasas varían por ivaMode.
+
+// LIF 2027 Art. 25-VI: PM retiene 2.5% ISR plano, sin distinción por
+// actividad (el texto literal cubre "enajenación de bienes y prestación
+// de servicios" uniformemente para PM; 113-A por actividad es solo PF).
+const PCT_RET_ISR_MORAL = 0.025;
 
 const round = n => Math.round(n);
 
 // Valores canónicos para el campo `ivaMode`. Expuesto como constantes para
 // que los callers no se equivoquen de string.
+//
+// FRONTERA: estímulo fiscal regiones fronterizas norte y sur (DEFRFN +
+// DEFRFS, DOF 31-dic-2018 renovado hasta 2027). Tasa IVA 8% para
+// contribuyentes con domicilio fiscal en la región. La retención LIVA
+// 18-J / LIF 2027 IX se calcula como 50% del IVA efectivamente cobrado
+// (= 4% de la base cuando la tasa es 8%; = 8% cuando es 16%). Requiere
+// inscripción al "Padrón de Beneficiarios del Estímulo" + CSF con
+// domicilio en la región. No aplica a casual_reseller.
 export const IVA_MODES = {
   GRAVADO: '16%',
+  FRONTERA: '8%',
   TASA_CERO: '0%',
   EXENTO: 'exento',
+};
+
+// Tasa efectiva del IVA causado por modo. La retención de plataforma se
+// calcula como `0.5 * tasaCausada` (hasRfc) o `1.0 * tasaCausada` (sin
+// RFC) sobre la base, para que FRONTERA y GRAVADO compartan el mismo
+// cálculo con tasa variable en lugar de constantes separadas.
+const IVA_CAUSED_BY_MODE = {
+  [IVA_MODES.GRAVADO]: 0.16,
+  [IVA_MODES.FRONTERA]: 0.08,
+  [IVA_MODES.TASA_CERO]: 0,
+  [IVA_MODES.EXENTO]: 0,
 };
 
 const asSubunits = raw => {
@@ -215,16 +245,20 @@ export const computePayoutBreakdown = ({
   hasRfc = true,
   shippingSubunits = 0,
   applyWithholdings = false,
+  withholdIvaFromPM = false,
   sellerMode = 'store',
 } = {}) => {
   const price = asSubunits(priceSubunits);
   const shipping = asSubunits(shippingSubunits);
 
-  // Descomposición subtotal + IVA según el modo.
+  // Descomposición subtotal + IVA según el modo. FRONTERA (8%) usa la
+  // misma mecánica que GRAVADO pero con tasa distinta (estímulo fiscal
+  // DEFRFN/DEFRFS); TASA_CERO y EXENTO no causan IVA trasladado.
+  const ivaCausedRate = IVA_CAUSED_BY_MODE[ivaMode] ?? 0;
   let subtotal;
   let iva;
-  if (ivaMode === IVA_MODES.GRAVADO) {
-    subtotal = round(price / (1 + PCT_IVA));
+  if (ivaCausedRate > 0) {
+    subtotal = round(price / (1 + ivaCausedRate));
     iva = price - subtotal;
   } else {
     subtotal = price;
@@ -271,13 +305,21 @@ export const computePayoutBreakdown = ({
   // retrocompatibilidad con los componentes que ya lo consumen.
   const xololoAdminTotal = adminFlatTotal + commissionTotal;
 
-  // Retenciones de plataforma. Lógica legal estricta:
-  //   - Particular (ocasional, no empresa): no es contribuyente LISR 113-A.
-  //     Sin retención ISR. Sí retención IVA si el producto es gravado.
-  //   - Persona moral: ni LISR 113-A ni LIVA 18-J aplican hoy. Reforma
-  //     LIF 2026 agregará ISR 4% + IVA 8%; pendiente modelar.
-  //   - PF empresarial inscrita al RFC: ISR según actividad + IVA 8%.
-  //   - PF empresarial sin RFC: ISR 20% + IVA 16% (100% del causado).
+  // Retenciones de plataforma (LIVA 18-J + LISR 113-A + LIF 2027
+  // Art. 25-VI/IX, vigente 1-ene-2027):
+  //   - Particular (ocasional, Art. 9-IV LIVA): no es contribuyente 113-A.
+  //     Sin retención ISR. Si el bien es usado exento, tampoco IVA.
+  //   - PF empresarial (RFC): ISR por actividad (2.5% enajenación por
+  //     LIF 2027 VI-a, 2.1% transporte, 4% hospedaje). IVA 50% del
+  //     causado (= 8% si GRAVADO 16%, 4% si FRONTERA 8%).
+  //   - PF empresarial (sin RFC): ISR 20% + IVA 100% del causado.
+  //   - PM (RFC): LIF 2027 Art. 25-VI extiende retención a PM — 2.5%
+  //     ISR plano (sin distinción por actividad), acreditable contra
+  //     pagos provisionales/anual. IVA 50% por LIF 2027 IX-a DETRÁS DE
+  //     FLAG `withholdIvaFromPM` hasta confirmación fiscalista
+  //     (discrepancia documentada en reports/Retenciones IVA Xololo
+  //     marketplace.md §Discrepancia material).
+  //   - PM (sin RFC): ISR 20% + IVA 100%.
   //
   // `applyWithholdings` sigue siendo el master-switch global (hoy false
   // hasta que Xololo quede inscrita como plataforma tecnológica ante SAT).
@@ -285,21 +327,36 @@ export const computePayoutBreakdown = ({
   const isMoral = personType === PERSON_TYPES.MORAL;
   const isIndividual = personType === PERSON_TYPES.INDIVIDUAL;
 
-  // ISR: 0 para particular y PM; variable para PF empresarial.
+  // ISR: 0 para particular; PM plano 2.5% (LIF 2027 VI); PF variable
+  // por actividad. Sin RFC: 20% para ambos (PF y PM).
   let retIsrPct = 0;
-  if (canRetain && !isMoral && !isIndividual) {
-    retIsrPct = hasRfc
-      ? RET_ISR_PCT_BY_ACTIVITY[taxActivity] ??
-        RET_ISR_PCT_BY_ACTIVITY[TAX_ACTIVITIES.ENAJENACION_SERVICIOS]
-      : PCT_RET_ISR_NO_RFC;
+  if (canRetain && !isIndividual) {
+    if (!hasRfc) {
+      retIsrPct = PCT_RET_ISR_NO_RFC; // 20% LIF 2027 VI-3er párrafo
+    } else if (isMoral) {
+      retIsrPct = PCT_RET_ISR_MORAL; // 2.5% LIF 2027 Art. 25-VI (PM plano)
+    } else {
+      retIsrPct =
+        RET_ISR_PCT_BY_ACTIVITY[taxActivity] ??
+        RET_ISR_PCT_BY_ACTIVITY[TAX_ACTIVITIES.ENAJENACION_SERVICIOS];
+    }
   }
   const retIsr = round(subtotal * retIsrPct);
 
-  // IVA retenido: 0 para PM; para PF (particular o empresarial) aplica si
-  // el producto es gravado 16%.
+  // IVA retenido: 50% del causado con RFC, 100% sin RFC. Aplica a PF
+  // siempre; a PM SOLO si `withholdIvaFromPM=true` (flag, default false
+  // hasta confirmación fiscalista del alcance de LIF 2027 IX-a para PM
+  // nacional). Zona fronteriza (8% causado) usa la misma mecánica, con
+  // retención proporcional al causado.
   let retIvaPct = 0;
-  if (canRetain && !isMoral && ivaMode === IVA_MODES.GRAVADO) {
-    retIvaPct = hasRfc ? PCT_RET_IVA : PCT_RET_IVA_NO_RFC;
+  if (canRetain && ivaCausedRate > 0) {
+    const pmBlocked = isMoral && !withholdIvaFromPM;
+    if (!isIndividual && !pmBlocked) {
+      // 50% con RFC, 100% sin RFC — expresado como factor sobre la tasa
+      // causada (FRONTERA 8%: retiene 4%/8%; GRAVADO 16%: retiene 8%/16%).
+      const retentionFactor = hasRfc ? 0.5 : 1.0;
+      retIvaPct = ivaCausedRate * retentionFactor;
+    }
   }
   const retIva = round(subtotal * retIvaPct);
 
