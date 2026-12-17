@@ -123,18 +123,40 @@ const upsertConsultant = async (next, { operatorEmail } = {}) => {
     next.promoVideoUrl === undefined
       ? existing?.promoVideoUrl || null
       : normalizeVideoUrl(next.promoVideoUrl);
+  // XOLOLO 2026-12-17 — bug fix CRM autoasignación:
+  // Antes el merge reseteaba specialties a {states:[], communities:[],
+  // topics:[]} cuando `next.specialties` era undefined. Esto corrompía
+  // al consultor cada vez que llamaba updateMe (que solo pasa calendly
+  // o promoVideoUrl). Resultado: el consultor perdía sus estados y la
+  // regla `chooseByState` dejaba de funcionar para él. Fix: si
+  // next.specialties es undefined, conservar existing.specialties
+  // intacto. Si viene definido, respetar sus arrays con fallback al
+  // existente (permite PATCH parcial).
+  const existingSp = existing?.specialties || {};
+  const mergedSpecialties =
+    next.specialties === undefined
+      ? {
+          states: Array.isArray(existingSp.states) ? existingSp.states : [],
+          communities: Array.isArray(existingSp.communities) ? existingSp.communities : [],
+          topics: Array.isArray(existingSp.topics) ? existingSp.topics : [],
+        }
+      : {
+          states: Array.isArray(next.specialties?.states)
+            ? next.specialties.states
+            : Array.isArray(existingSp.states) ? existingSp.states : [],
+          communities: Array.isArray(next.specialties?.communities)
+            ? next.specialties.communities
+            : Array.isArray(existingSp.communities) ? existingSp.communities : [],
+          topics: Array.isArray(next.specialties?.topics)
+            ? next.specialties.topics
+            : Array.isArray(existingSp.topics) ? existingSp.topics : [],
+        };
   const merged = {
     ...(existing || {}),
     ...next,
     calendlyUrl,
     promoVideoUrl,
-    specialties: {
-      states: Array.isArray(next.specialties?.states) ? next.specialties.states : [],
-      communities: Array.isArray(next.specialties?.communities)
-        ? next.specialties.communities
-        : [],
-      topics: Array.isArray(next.specialties?.topics) ? next.specialties.topics : [],
-    },
+    specialties: mergedSpecialties,
     isActive: typeof next.isActive === 'boolean' ? next.isActive : existing?.isActive ?? true,
     updatedAt: now,
     updatedBy: operatorEmail || existing?.updatedBy || null,
