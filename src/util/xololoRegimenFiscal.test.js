@@ -60,12 +60,15 @@ describe('derivePersonTypeFromRegimen', () => {
   test('616 → INDIVIDUAL', () => {
     expect(derivePersonTypeFromRegimen('616')).toBe(PERSON_TYPES.INDIVIDUAL);
   });
-  test('null/vacío → MORAL (fail-close)', () => {
-    expect(derivePersonTypeFromRegimen(null)).toBe(PERSON_TYPES.MORAL);
-    expect(derivePersonTypeFromRegimen('')).toBe(PERSON_TYPES.MORAL);
+  test('null/vacío → PHYSICAL_BUSINESS (fail-close del lado retenedor)', () => {
+    // PM no retiene LISR 113-A ni LIVA 18-J, así que default MORAL
+    // dejaría a Xololo sin retener a sellers de régimen desconocido.
+    // Default PHYSICAL_BUSINESS garantiza retención para el 95% real.
+    expect(derivePersonTypeFromRegimen(null)).toBe(PERSON_TYPES.PHYSICAL_BUSINESS);
+    expect(derivePersonTypeFromRegimen('')).toBe(PERSON_TYPES.PHYSICAL_BUSINESS);
   });
-  test('código desconocido → MORAL', () => {
-    expect(derivePersonTypeFromRegimen('999')).toBe(PERSON_TYPES.MORAL);
+  test('código desconocido → PHYSICAL_BUSINESS (mismo fail-close)', () => {
+    expect(derivePersonTypeFromRegimen('999')).toBe(PERSON_TYPES.PHYSICAL_BUSINESS);
   });
 });
 
@@ -95,15 +98,17 @@ describe('getEffectivePersonType', () => {
     );
   });
 
-  test('store sin régimen declarado → MORAL (fail-close)', () => {
-    expect(getEffectivePersonType({ sellerMode: 'store' })).toBe(PERSON_TYPES.MORAL);
+  test('store sin régimen declarado → PHYSICAL_BUSINESS (fail-close retenedor)', () => {
+    expect(getEffectivePersonType({ sellerMode: 'store' })).toBe(
+      PERSON_TYPES.PHYSICAL_BUSINESS
+    );
     expect(getEffectivePersonType({ sellerMode: 'store', regimenFiscal: null })).toBe(
-      PERSON_TYPES.MORAL
+      PERSON_TYPES.PHYSICAL_BUSINESS
     );
   });
 
-  test('sin args → MORAL', () => {
-    expect(getEffectivePersonType()).toBe(PERSON_TYPES.MORAL);
+  test('sin args → PHYSICAL_BUSINESS', () => {
+    expect(getEffectivePersonType()).toBe(PERSON_TYPES.PHYSICAL_BUSINESS);
   });
 });
 

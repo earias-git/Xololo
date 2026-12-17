@@ -40,7 +40,7 @@ del form para el seller) y **no participa en el motor fiscal**.
 | 621 RIF | PHYSICAL_BUSINESS | **SÍ** | IVA 16% |
 | 626 RESICO | PHYSICAL_BUSINESS | **SÍ** | IVA 16% |
 | 616 Sin obligaciones | INDIVIDUAL | **NO** | EXENTO 9-IV |
-| *(sin régimen declarado)* | MORAL | **SÍ** *(fail-close)* | IVA 16% |
+| *(sin régimen declarado)* | PHYSICAL_BUSINESS | **SÍ** *(fail-close retenedor)* | IVA 16% + retenciones |
 | *casual_reseller* (sellerMode) | INDIVIDUAL | **NO** | EXENTO 9-IV |
 
 - **612 conservador**: el régimen cubre PF empresarial Y PF profesional
@@ -49,8 +49,13 @@ del form para el seller) y **no participa en el motor fiscal**.
   podemos discriminar. Default = empresa. Cuando llegue Gigstack y
   reportemos `obligaciones=['servicios_profesionales']` sin
   `['act_empresarial']`, el motor podrá tratar 612 como no-empresa.
-- **Default sin régimen = MORAL (IVA 16%)**: fail-close. Protege a
-  Xololo de responsabilidad solidaria LISR 113-C fracc III.
+- **Default sin régimen = PHYSICAL_BUSINESS**: fail-close del lado
+  retenedor. PM (MORAL) no retiene LISR 113-A ni LIVA 18-J, entonces
+  usar MORAL como default dejaría a Xololo sin retener a sellers de
+  régimen desconocido — riesgo de responsabilidad solidaria LISR 113-C
+  fracc III. El 95% de sellers Xololo son PF empresarial (RESICO/612);
+  el default retiene correcto para ellos. PM genuina debe declarar
+  601/603 explícitamente para caer en MORAL.
 - **casual_reseller SIEMPRE INDIVIDUAL**: su modo manda sin requerir
   régimen (el seller firmó la declaración de Art. 9-IV al activarlo).
 

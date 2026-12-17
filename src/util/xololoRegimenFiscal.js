@@ -66,16 +66,22 @@ export const isEnterpriseRegimen = regimenCode => {
  *   - PM (601, 603) → MORAL
  *   - PF empresarial (612, 621, 626) → PHYSICAL_BUSINESS
  *   - 616 → INDIVIDUAL
- *   - null/undefined/'' / desconocido → MORAL (fail-close: le aplicamos
- *     el régimen con mayor carga fiscal para proteger a Xololo).
+ *   - null/undefined/'' / desconocido → PHYSICAL_BUSINESS (fail-close
+ *     del lado retenedor: MORAL no retiene LISR 113-A ni LIVA 18-J,
+ *     entonces usar MORAL como default dejaría a Xololo sin retener
+ *     a sellers de régimen desconocido — riesgo de responsabilidad
+ *     solidaria LISR 113-C. El 95% de sellers Xololo son PF
+ *     empresarial, así que el default retiene correcto para ellos; la
+ *     PM genuina declara 601/603 y cae en MORAL explícitamente).
  */
 export const derivePersonTypeFromRegimen = regimenCode => {
-  if (!regimenCode) return PERSON_TYPES.MORAL;
+  if (!regimenCode) return PERSON_TYPES.PHYSICAL_BUSINESS;
   if (MORAL_REGIMENES.has(regimenCode)) return PERSON_TYPES.MORAL;
   if (PHYSICAL_BUSINESS_REGIMENES.has(regimenCode)) return PERSON_TYPES.PHYSICAL_BUSINESS;
   if (INDIVIDUAL_REGIMENES.has(regimenCode)) return PERSON_TYPES.INDIVIDUAL;
-  // Código desconocido → MORAL (fail-close).
-  return PERSON_TYPES.MORAL;
+  // Código desconocido → PHYSICAL_BUSINESS (fail-close del lado
+  // retenedor; mismo razonamiento que el default sin régimen).
+  return PERSON_TYPES.PHYSICAL_BUSINESS;
 };
 
 /**

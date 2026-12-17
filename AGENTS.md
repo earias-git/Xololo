@@ -212,8 +212,10 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   `src/util/xololoRegimenFiscal.js` y espejo en
   `server/api-util/taxProfileGate.js`. `personType` auto-declarado NO
   participa en el motor fiscal — se deriva del régimen vía
-  `derivePersonTypeFromRegimen`. Default sin régimen = MORAL (fail-close
-  → IVA 16%). casual_reseller siempre INDIVIDUAL (su modo manda).
+  `derivePersonTypeFromRegimen`. Default sin régimen = PHYSICAL_BUSINESS
+  (fail-close del lado retenedor: MORAL no retiene LISR 113-A ni LIVA
+  18-J, así que default PM dejaría a Xololo sin retener). casual_reseller
+  siempre INDIVIDUAL (su modo manda).
   `TaxClassificationField` oculta Art. 9-IV cuando régimen empresarial;
   override manual EXENTO_9_IV previamente aprobado por OPS queda
   **invalidado** si el seller cambió a régimen empresarial
