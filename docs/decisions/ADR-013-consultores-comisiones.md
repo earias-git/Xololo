@@ -96,11 +96,41 @@ Cada consultor es un proveedor de Xololo. Tiene:
 | PR | Scope | Status |
 |---|---|---|
 | **A** | File del consultor + endpoints upload/list/delete | ✅ 2026-12-17 |
-| B | Motor puro `consultantCommissions.js` + tests | pending |
+| **B** | Motor puro `consultantCommissions.js` + 27 tests | ✅ 2026-12-17 |
 | C | Webhook `invoice.paid` → crea `commissionEntries` | pending |
 | D | Ventana 15/30 + payout OPS + hook autofactura Gigstack | pending |
 | E | Historial de transferencias de cartera + razones | pending |
 | F | (opcional) Shark tank estado | later |
+
+## Motor (PR B)
+
+Ubicación: `server/api-util/consultantCommissions.js`.
+API principal:
+
+```js
+computeCommissionsForSale({
+  saleType,                 // 'subscription' | 'onboarding'
+  grossSaleSubunits,        // bruto cobrado al seller (con IVA) — subscription
+  cx,                       // {userId, modoPago, tipoPersona, role}
+  cxl,                      // opcional — líder del CX
+  subscriptionSplit,        // [{consultant, pct}] que suma 100, solo subscription
+  onboardingSplit,          // [{consultant, pct}] que suma 100, solo onboarding
+  onboardingAmountSubunits, // default 49900 (= $499)
+})
+→ { entries: [...], totals: {...} }
+```
+
+Tabla de retenciones por `modoPago`:
+
+| Modo | IVA desglosado | Ret ISR | Ret IVA | Autofactura Gigstack |
+|---|---|---|---|---|
+| factura   | 16% | 0% | 0% | sí |
+| honorarios | 16% | 10% (Art. 106 LISR) | 2/3 (Art. 1-A LIVA) | no |
+| asimilado | no | tabla Art. 96 LISR (TODO PR D) | 0 | no |
+| comision  | 16% | 10% | 2/3 | no |
+
+Suma exacta garantizada en splits: la última entry absorbe el
+remainder de redondeo.
 
 ## LOCKED
 
