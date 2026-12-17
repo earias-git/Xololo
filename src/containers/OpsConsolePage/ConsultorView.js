@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 
 import { apiBaseUrl } from '../../util/api';
 import { AvailabilityEditor } from './ContactView';
+import CommissionsPanel from './CommissionsPanel';
 
 import css from './OpsConsolePage.module.css';
 
@@ -1247,6 +1248,7 @@ const ConsultorView = ({ onBack }) => {
         {[
           { key: 'prospects', label: `Prospectos (${tickets.length})` },
           { key: 'portfolio', label: 'Mi cartera' },
+          { key: 'comisiones', label: '💰 Mis comisiones' },
           { key: 'sellers', label: `Actividad sellers (${sellerTickets.length})` },
           { key: 'perfil', label: 'Mi perfil' },
         ].map(t => (
@@ -1278,6 +1280,8 @@ const ConsultorView = ({ onBack }) => {
         />
       ) : tab === 'portfolio' ? (
         <PortfolioTab />
+      ) : tab === 'comisiones' ? (
+        <CommissionsPanel apiPath="/api/ops/consultor/me/commissions" />
       ) : tab === 'sellers' ? (
         <SellersActivityTab sellerTickets={sellerTickets} />
       ) : (

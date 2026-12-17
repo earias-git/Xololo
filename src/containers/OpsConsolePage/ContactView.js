@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useState } from 'react';
 
 import { apiBaseUrl } from '../../util/api';
+import CommissionsPanel from './CommissionsPanel';
 
 import css from './OpsConsolePage.module.css';
 
@@ -1575,6 +1576,27 @@ const ConsultantsTab = () => {
                   Guarda el consultor primero para poder subirle documentos.
                 </p>
               )}
+
+              {/* ADR-013 PR B.5 — Dashboard de comisiones del consultor */}
+              {editing.userId ? (
+                <details
+                  style={{
+                    border: '1px solid #e5e7eb',
+                    borderRadius: 6,
+                    padding: 10,
+                    background: '#fafafa',
+                  }}
+                >
+                  <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                    💰 Ver comisiones proyectadas y crecimiento
+                  </summary>
+                  <div style={{ marginTop: 10 }}>
+                    <CommissionsPanel
+                      apiPath={`/api/admin/consultants/${editing.userId}/commissions`}
+                    />
+                  </div>
+                </details>
+              ) : null}
             </div>
             <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={() => setEditing(null)} style={{ padding: '8px 14px' }}>

@@ -798,6 +798,13 @@ router.post(
   adminContact.consultants.remove
 );
 
+// XOLOLO ADR-013 PR B.5 — "Mis comisiones" de un consultor desde el admin.
+router.get(
+  '/admin/consultants/:userId/commissions',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.consultants.commissions
+);
+
 // XOLOLO ADR-013 PR A — file legal del consultor (CSF, contrato, acta, etc.).
 // Upload por base64 inline para no requerir multipart middleware. Hasta 15 MiB.
 router.get(
@@ -965,6 +972,13 @@ router.get(
   '/ops/consultor/portfolio',
   adminAuth.requireOperator({ requireMfa: false }),
   opsConsultor.listMyPortfolio
+);
+
+// XOLOLO ADR-013 PR B.5 — "Mis comisiones" del consultor logueado.
+router.get(
+  '/ops/consultor/me/commissions',
+  adminAuth.requireOperator({ requireMfa: false }),
+  opsConsultor.getMyCommissions
 );
 
 // XOLOLO 2026-12-14 — availability self-service del consultor.

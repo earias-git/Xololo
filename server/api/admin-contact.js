@@ -498,6 +498,25 @@ const deleteConsultantFileHandler = async (req, res) => {
   }
 };
 
+// XOLOLO ADR-013 PR B.5 — admin ve "Mis comisiones" de cualquier consultor.
+const {
+  buildCommissionsPayload,
+} = require('../api-util/consultantCommissionsEndpoint');
+
+const getConsultantCommissions = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) return res.status(400).json({ error: 'userId_required' });
+    const payload = await buildCommissionsPayload(userId);
+    return res.json({ ok: true, ...payload });
+  } catch (e) {
+    const status = e?.http || 500;
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.consultantCommissions]', e?.message);
+    return res.status(status).json({ error: e?.message || 'server_error' });
+  }
+};
+
 const downloadConsultantFileHandler = async (req, res) => {
   try {
     const { userId, fileId } = req.params;
@@ -528,6 +547,7 @@ module.exports = {
     list,
     upsert,
     remove,
+    commissions: getConsultantCommissions,
     files: {
       list: listConsultantFilesHandler,
       upload: uploadConsultantFileHandler,

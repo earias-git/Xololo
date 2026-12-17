@@ -873,6 +873,22 @@ const listMyPortfolio = async (req, res) => {
   }
 };
 
+// XOLOLO ADR-013 PR B.5 — "Mis comisiones" del consultor.
+const { buildCommissionsPayload } = require('../api-util/consultantCommissionsEndpoint');
+
+const getMyCommissions = async (req, res) => {
+  try {
+    const consultant = await resolveMyConsultant(req);
+    const payload = await buildCommissionsPayload(consultant.userId);
+    return res.json({ ok: true, ...payload });
+  } catch (e) {
+    if (e?.http) return res.status(e.http).json({ error: e.error || e.message });
+    // eslint-disable-next-line no-console
+    console.warn('[ops-consultor.getMyCommissions]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   getMe,
   updateMe,
@@ -891,4 +907,5 @@ module.exports = {
   googleAuthorize,
   googleCallback,
   googleDisconnect,
+  getMyCommissions,
 };
