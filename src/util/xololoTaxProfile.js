@@ -90,6 +90,18 @@ export const DEFAULT_TAX_PROFILE = {
   razonSocial: null,
   regimenFiscal: null,
   cpFiscal: null,
+  // XOLOLO ADR-012 (Fase A) — dirección fiscal ampliada para catálogo
+  // de zona fronteriza. Opcionales: solo requeridos cuando el seller
+  // quiera aplicar IVA 8% (Fase B).
+  estadoFiscal: null,
+  municipioFiscal: null,
+  // XOLOLO ADR-012 — gate real de IVA 8%. Solo OPS puede ponerlos en
+  // true (verificando CSF + comprobante domicilio + acuse de
+  // inscripción al Padrón de Beneficiarios del Estímulo). El seller
+  // NO puede autodeclarar fronteraVerified=true.
+  fronteraVerified: false,
+  fronteraVerifiedAt: null,
+  fronteraVerifiedUntil: null,
   declaredAt: null,
 };
 
@@ -107,6 +119,13 @@ export const getTaxProfile = currentUser => {
     razonSocial: stored.razonSocial || null,
     regimenFiscal: stored.regimenFiscal || null,
     cpFiscal: stored.cpFiscal || null,
+    // ADR-012 Fase A — frontera: solo lectura, el seller no los puede
+    // autoactivar; los guard los setea OPS.
+    estadoFiscal: stored.estadoFiscal || null,
+    municipioFiscal: stored.municipioFiscal || null,
+    fronteraVerified: stored.fronteraVerified === true,
+    fronteraVerifiedAt: stored.fronteraVerifiedAt || null,
+    fronteraVerifiedUntil: stored.fronteraVerifiedUntil || null,
     declaredAt: stored.declaredAt || null,
   };
 };
@@ -132,8 +151,25 @@ export const buildTaxProfilePayload = values => {
     hasRfc,
     declaredAt: new Date().toISOString(),
   };
+  // ADR-012 Fase A: capturamos estado/municipio aun si no hay RFC (útil
+  // para dirección de envío por default). Los flags fronteraVerified*
+  // NO viajan en este payload: solo OPS los setea vía endpoint
+  // administrativo separado (Fase B).
+  const estadoFiscal = values?.estadoFiscal ? String(values.estadoFiscal).trim() : null;
+  const municipioFiscal = values?.municipioFiscal
+    ? String(values.municipioFiscal).trim()
+    : null;
+
   if (!hasRfc) {
-    return { ...base, rfc: null, razonSocial: null, regimenFiscal: null, cpFiscal: null };
+    return {
+      ...base,
+      rfc: null,
+      razonSocial: null,
+      regimenFiscal: null,
+      cpFiscal: null,
+      estadoFiscal,
+      municipioFiscal,
+    };
   }
   return {
     ...base,
@@ -141,6 +177,8 @@ export const buildTaxProfilePayload = values => {
     razonSocial: values?.razonSocial ? String(values.razonSocial).trim() : null,
     regimenFiscal: values?.regimenFiscal || null,
     cpFiscal: values?.cpFiscal ? String(values.cpFiscal).trim() : null,
+    estadoFiscal,
+    municipioFiscal,
   };
 };
 

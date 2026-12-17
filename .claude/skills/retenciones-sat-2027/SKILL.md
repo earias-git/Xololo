@@ -45,15 +45,32 @@ El motor debe **calcular** la retención correctamente cuando el flag
 esté encendido (50% del causado con RFC, 100% sin RFC) pero **no
 aplicarla** hasta que confirme fiscalista.
 
-### 3. Zona Fronteriza IVA 8%
+### 3. Zona Fronteriza IVA 8% — DOBLE verificación
 
-Decretos DEFRFN (DOF 31-dic-2018) + DEFRFS siguen vigentes en 2027.
-`IVA_MODES.FRONTERA = '8%'`. La retención por plataforma es **50% del
-IVA causado** sin importar la tasa (8% o 16%) — se calcula proporcional,
-no con constantes planas.
+Decretos DEFRFN (DOF 31-dic-2018) + DEFRFS (DOF 30-dic-2020). Vigencia
+hasta 31-dic-2026; prórroga 2027 firmada 11-dic-2026 pendiente
+publicación DOF. `IVA_MODES.FRONTERA = '8%'`. La retención por
+plataforma es **50% del IVA causado** sin importar la tasa (8% o 16%) —
+se calcula proporcional, no con constantes planas.
+
+**No basta con que el seller esté en un municipio fronterizo.** Se
+requiere además inscripción al **Padrón de Beneficiarios del Estímulo**
+(regla 11.4.1 RMF, renovación anual). Verificar ambos:
+
+1. `isMunicipioFronterizo(municipio, estado)` → padrón estático del
+   catálogo `src/util/xololoFronteraCatalog.js` (ADR-012 LOCKED).
+2. `fronteraVerified=true && !expired` → padrón dinámico SAT,
+   verificado por OPS (Fase B) o Gigstack (Fase C). **Nunca el
+   seller se autodeclara.**
+
+Gate en wizard: solo mostrar `IVA_MODES.FRONTERA` si
+`isFronteraEligible(profile)===true`. En Fase A (hoy) siempre false.
 
 ❌ **Error clásico:** usar `PCT_RET_IVA = 0.08` hardcoded como si siempre
 fuera 16%. En frontera la retención es 4% base, no 8%.
+
+❌ **Error clásico:** activar IVA 8% solo porque el municipio coincide.
+Falta Padrón de Beneficiarios.
 
 ### 4. Casual reseller — SIEMPRE exento
 

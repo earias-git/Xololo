@@ -21,8 +21,47 @@ import {
   REGIMEN_FISCAL_OPTIONS,
   REGIMEN_FISCAL_ORDER,
 } from '../../../config/satCfdiCatalogs';
+import { isFronteraCandidate } from '../../../util/xololoFronteraCatalog';
 
 import css from './TaxProfileForm.module.css';
+
+// XOLOLO ADR-012 Fase A — 32 entidades federativas para el select de
+// domicilio fiscal. Nombres oficiales conforme al catálogo CFDI 4.0 del
+// SAT (c_Estado, Anexo 20).
+const ESTADOS_MX = [
+  'Aguascalientes',
+  'Baja California',
+  'Baja California Sur',
+  'Campeche',
+  'Chiapas',
+  'Chihuahua',
+  'Ciudad de México',
+  'Coahuila',
+  'Colima',
+  'Durango',
+  'Estado de México',
+  'Guanajuato',
+  'Guerrero',
+  'Hidalgo',
+  'Jalisco',
+  'Michoacán',
+  'Morelos',
+  'Nayarit',
+  'Nuevo León',
+  'Oaxaca',
+  'Puebla',
+  'Querétaro',
+  'Quintana Roo',
+  'San Luis Potosí',
+  'Sinaloa',
+  'Sonora',
+  'Tabasco',
+  'Tamaulipas',
+  'Tlaxcala',
+  'Veracruz',
+  'Yucatán',
+  'Zacatecas',
+];
 
 // XOLOLO 2026-12-16 — labels de error reutilizables para los 4 campos
 // CFDI 4.0 nuevos. Los valores vienen del motor
@@ -192,6 +231,44 @@ const TaxProfileForm = props => (
                     placeholder="04000"
                     maxLength={5}
                   />
+                  {/* XOLOLO ADR-012 Fase A — estado y municipio fiscal
+                      (deben coincidir con tu Constancia). Usado hoy para
+                      heurística de zona fronteriza; en Fase B OPS verifica
+                      inscripción al Padrón de Beneficiarios + CSF. */}
+                  <FieldSelect
+                    id="taxProfile_estadoFiscal"
+                    name="estadoFiscal"
+                    label="Estado del domicilio fiscal"
+                  >
+                    <option value="">— Elige tu estado —</option>
+                    {ESTADOS_MX.map(estado => (
+                      <option key={estado} value={estado}>
+                        {estado}
+                      </option>
+                    ))}
+                  </FieldSelect>
+                  <FieldTextInput
+                    id="taxProfile_municipioFiscal"
+                    name="municipioFiscal"
+                    type="text"
+                    label="Municipio o alcaldía del domicilio fiscal"
+                    placeholder="Tijuana"
+                  />
+                  {isFronteraCandidate({
+                    municipioFiscal: values?.municipioFiscal,
+                    estadoFiscal: values?.estadoFiscal,
+                  }) ? (
+                    <div className={css.fronteraBanner}>
+                      <strong>Posible zona fronteriza detectada.</strong>
+                      <p>
+                        Tu municipio aparece en el decreto de estímulo IVA 8% de región
+                        fronteriza. Para aplicar la tasa reducida en tus ventas necesitas estar
+                        inscrito al Padrón de Beneficiarios del Estímulo ante el SAT. Súbenos tu
+                        CSF, comprobante de domicilio y acuse de inscripción desde el panel de
+                        OPS para activarte. Mientras tanto, el IVA aplicable sigue en 16%.
+                      </p>
+                    </div>
+                  ) : null}
                 </div>
               ) : null}
             </div>

@@ -207,6 +207,14 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   (`/comunidad/X`, `/region/X`, `/programa/X`). Primera comunidad
   oficial: OPF – Sector Verde. Taxonomía inicial en
   `docs/TAXONOMIA_SECTOR_VERDE.md`.
+- **ADR-012** — Zona fronteriza IVA 8% requiere **doble verificación**:
+  padrón estático de 44N+~23S municipios (catálogo
+  `src/util/xololoFronteraCatalog.js` LOCKED) + padrón dinámico SAT
+  (Padrón de Beneficiarios del Estímulo, regla 11.4.1 RMF, renovación
+  anual). El seller NUNCA se autodeclara `fronteraVerified`; solo OPS
+  (Fase B) o Gigstack (Fase C) lo setean. `IVA_MODES.FRONTERA` solo se
+  ofrece si `isFronteraEligible(profile)`. En Fase A (hoy) siempre
+  false — captura datos + muestra banner heurístico.
 - **ADR-011** — Retenciones de plataforma 2027 (LIF 2027 Art. 25 VI/IX).
   **LOCKED**: PM con RFC retiene **2.5% ISR plano** (LIF 2027 VI 2do
   párrafo) y, con flag `withholdIvaFromPM` default OFF, 50% IVA causado.

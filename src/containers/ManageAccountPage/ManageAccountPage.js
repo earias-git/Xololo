@@ -104,6 +104,13 @@ export const ManageAccountPageComponent = props => {
   const taxProfileInitialValues = {
     personType: taxProfile.personType,
     hasRfc: taxProfile.hasRfc,
+    rfc: taxProfile.rfc || '',
+    razonSocial: taxProfile.razonSocial || '',
+    regimenFiscal: taxProfile.regimenFiscal || '',
+    cpFiscal: taxProfile.cpFiscal || '',
+    // ADR-012 Fase A — frontera: estado y municipio para catálogo.
+    estadoFiscal: taxProfile.estadoFiscal || '',
+    municipioFiscal: taxProfile.municipioFiscal || '',
     sellerMode: sellerMode === SELLER_MODES.CASUAL_RESELLER ? SELLER_MODES.CASUAL_RESELLER : null,
   };
   const handleTaxProfileSubmit = values => {

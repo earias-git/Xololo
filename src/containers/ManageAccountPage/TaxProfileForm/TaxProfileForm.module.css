@@ -87,6 +87,30 @@
   color: var(--colorGrey700);
 }
 
+/* XOLOLO ADR-012 Fase A — banner heurístico "posible zona fronteriza"
+   que aparece cuando el municipio capturado coincide con el catálogo
+   DEFRFN/DEFRFS. Es un nudge informativo, no activa IVA 8%. */
+.fronteraBanner {
+  margin-top: 4px;
+  padding: 12px 14px;
+  background: #ecfeff;
+  border-left: 3px solid #0891b2;
+  border-radius: 4px;
+  font-size: 13px;
+  line-height: 1.5;
+  color: #164e63;
+}
+
+.fronteraBanner strong {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 13.5px;
+}
+
+.fronteraBanner p {
+  margin: 0;
+}
+
 .declaration {
   margin: 0 0 18px;
   padding: 10px 12px;
