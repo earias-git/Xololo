@@ -26,7 +26,22 @@ const {
   upsertConsultant,
   getConsultant,
   removeConsultant,
+  CONSULTANT_ROLES,
+  CONSULTANT_PERSONAS,
+  CONSULTANT_PAY_MODES,
+  CONSULTANT_STATUSES,
+  CXL_SCOPE_TYPES,
 } = require('../api-util/consultantsStorage');
+// ADR-013 PR A — file legal del consultor (CSF, contrato, acta, etc.).
+const {
+  FILE_KINDS: CONSULTANT_FILE_KINDS,
+  MAX_FILE_BYTES: CONSULTANT_FILE_MAX_BYTES,
+  ALLOWED_CONTENT_TYPES: CONSULTANT_FILE_ALLOWED_TYPES,
+  uploadConsultantFile,
+  listConsultantFiles,
+  deleteConsultantFile,
+  getConsultantFileBlob,
+} = require('../api-util/consultantFilesStorage');
 const { sendConvertedNotification } = require('../api-util/opsConsultorEmail');
 const {
   chooseConsultantForTicket,
@@ -225,20 +240,93 @@ const upsert = async (req, res) => {
     // normaliza a null. Si viene con otro host, también → null (silencioso).
     const calendlyUrl = body.calendlyUrl === undefined ? undefined : String(body.calendlyUrl || '').trim();
 
-    const specialties = {
-      states: Array.isArray(body.specialties?.states)
-        ? body.specialties.states.map(s => String(s).trim()).filter(Boolean).slice(0, 32)
-        : [],
-      communities: Array.isArray(body.specialties?.communities)
-        ? body.specialties.communities.map(s => String(s).trim()).filter(Boolean).slice(0, 16)
-        : [],
-      topics: Array.isArray(body.specialties?.topics)
-        ? body.specialties.topics.map(s => String(s).trim()).filter(Boolean).slice(0, 16)
-        : [],
-    };
+    // ADR-013 PR A — specialties llega solo cuando el UI explícitamente
+    // la envía (ya no se resetea a [] cuando falta, ver fix en
+    // consultantsStorage.upsertConsultant).
+    const specialties = body.specialties
+      ? {
+          states: Array.isArray(body.specialties.states)
+            ? body.specialties.states.map(s => String(s).trim()).filter(Boolean).slice(0, 32)
+            : [],
+          communities: Array.isArray(body.specialties.communities)
+            ? body.specialties.communities.map(s => String(s).trim()).filter(Boolean).slice(0, 16)
+            : [],
+          topics: Array.isArray(body.specialties.topics)
+            ? body.specialties.topics.map(s => String(s).trim()).filter(Boolean).slice(0, 16)
+            : [],
+        }
+      : undefined;
+
+    // ADR-013 PR A — datos fiscales y legales. Todos opcionales en el
+    // upsert: si no vienen, storage conserva lo existente. Validación
+    // de valores enumerados contra los sets expuestos por storage.
+    const fiscal = {};
+    if (body.tipoPersona !== undefined) fiscal.tipoPersona = body.tipoPersona;
+    if (body.rfc !== undefined) fiscal.rfc = body.rfc;
+    if (body.razonSocial !== undefined) fiscal.razonSocial = body.razonSocial;
+    if (body.regimenFiscal !== undefined) fiscal.regimenFiscal = body.regimenFiscal;
+    if (body.cpFiscal !== undefined) fiscal.cpFiscal = body.cpFiscal;
+    if (body.estadoFiscal !== undefined) fiscal.estadoFiscal = body.estadoFiscal;
+    if (body.municipioFiscal !== undefined) fiscal.municipioFiscal = body.municipioFiscal;
+    if (body.modoPago !== undefined) {
+      if (body.modoPago && !CONSULTANT_PAY_MODES.has(String(body.modoPago).toLowerCase())) {
+        return res.status(400).json({ error: 'modoPago_invalid' });
+      }
+      fiscal.modoPago = body.modoPago;
+    }
+
+    // Operador: solo cuando el consultor es PM. Si viene null, lo
+    // borramos; si viene objeto, lo normalizamos en storage.
+    const operador = body.operador === undefined ? undefined : body.operador;
+
+    // Rol y jerarquía (CX / CXL).
+    let role;
+    if (body.role !== undefined) {
+      const r = String(body.role || '').toUpperCase();
+      if (!CONSULTANT_ROLES.has(r)) return res.status(400).json({ error: 'role_invalid' });
+      role = r;
+    }
+    const leaderScope = body.leaderScope === undefined ? undefined : body.leaderScope;
+    if (leaderScope && leaderScope.type && !CXL_SCOPE_TYPES.has(leaderScope.type)) {
+      return res.status(400).json({ error: 'leaderScope_type_invalid' });
+    }
+    const cxlUserId = body.cxlUserId === undefined ? undefined : body.cxlUserId;
+
+    // Status + contrato.
+    let status;
+    if (body.status !== undefined) {
+      const s = String(body.status || '').toLowerCase();
+      if (!CONSULTANT_STATUSES.has(s)) return res.status(400).json({ error: 'status_invalid' });
+      status = s;
+    }
+    const resignedReason =
+      body.resignedReason === undefined ? undefined : body.resignedReason;
+    const resignedAt = body.resignedAt === undefined ? undefined : body.resignedAt;
+    const contratoFirmado =
+      typeof body.contratoFirmado === 'boolean' ? body.contratoFirmado : undefined;
+    const contratoFirmadoAt =
+      body.contratoFirmadoAt === undefined ? undefined : body.contratoFirmadoAt;
 
     const saved = await upsertConsultant(
-      { userId, email, displayName, calendlyUrl, notes, isActive, specialties },
+      {
+        userId,
+        email,
+        displayName,
+        calendlyUrl,
+        notes,
+        isActive,
+        specialties,
+        ...fiscal,
+        operador,
+        role,
+        leaderScope,
+        cxlUserId,
+        status,
+        resignedReason,
+        resignedAt,
+        contratoFirmado,
+        contratoFirmadoAt,
+      },
       { operatorEmail: req.operator?.email || null }
     );
     return res.json({ ok: true, consultant: saved });
@@ -335,6 +423,100 @@ const putAvailabilityHandler = async (req, res) => {
   }
 };
 
+// ---------------------------------------------------------------------
+// ADR-013 PR A — File legal del consultor
+// ---------------------------------------------------------------------
+
+const listConsultantFilesHandler = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) return res.status(400).json({ error: 'userId_required' });
+    const items = await listConsultantFiles(userId);
+    return res.json({ ok: true, items });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.consultant files list]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+const uploadConsultantFileHandler = async (req, res) => {
+  try {
+    const { userId } = req.params;
+    if (!userId) return res.status(400).json({ error: 'userId_required' });
+    const kind = String(req.body?.kind || '').trim();
+    const filename = String(req.body?.filename || '').trim();
+    const contentType = String(req.body?.contentType || '').trim();
+    const notes = req.body?.notes ? String(req.body.notes) : null;
+    const base64 = String(req.body?.dataBase64 || '').trim();
+    if (!base64) return res.status(400).json({ error: 'dataBase64_required' });
+    if (!CONSULTANT_FILE_KINDS.has(kind))
+      return res.status(400).json({ error: 'kind_invalid' });
+    if (!CONSULTANT_FILE_ALLOWED_TYPES.has(contentType))
+      return res.status(400).json({ error: 'content_type_invalid' });
+
+    let buffer;
+    try {
+      buffer = Buffer.from(base64, 'base64');
+    } catch (_) {
+      return res.status(400).json({ error: 'base64_invalid' });
+    }
+    if (!buffer.length) return res.status(400).json({ error: 'empty_body' });
+    if (buffer.length > CONSULTANT_FILE_MAX_BYTES)
+      return res.status(413).json({ error: 'file_too_large' });
+
+    const meta = await uploadConsultantFile({
+      userId,
+      kind,
+      filename,
+      contentType,
+      buffer,
+      notes,
+      uploadedBy: req.operator?.email || null,
+    });
+    return res.json({ ok: true, file: meta });
+  } catch (e) {
+    const status = e?.http || 500;
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.consultant file upload]', e?.message);
+    return res.status(status).json({ error: e?.message || 'server_error' });
+  }
+};
+
+const deleteConsultantFileHandler = async (req, res) => {
+  try {
+    const { userId, fileId } = req.params;
+    if (!userId || !fileId)
+      return res.status(400).json({ error: 'userId_and_fileId_required' });
+    const r = await deleteConsultantFile(userId, fileId);
+    if (r.notFound) return res.status(404).json({ error: 'not_found' });
+    return res.json({ ok: true });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.consultant file delete]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
+const downloadConsultantFileHandler = async (req, res) => {
+  try {
+    const { userId, fileId } = req.params;
+    if (!userId || !fileId)
+      return res.status(400).json({ error: 'userId_and_fileId_required' });
+    const blob = await getConsultantFileBlob(userId, fileId);
+    if (!blob) return res.status(404).json({ error: 'not_found' });
+    res.setHeader('Content-Type', blob.contentType || 'application/octet-stream');
+    // Attachment forzado — son documentos sensibles, no embed.
+    const safeName = (blob.meta.filename || blob.meta.fileId).replace(/[^\w.\-]/g, '_');
+    res.setHeader('Content-Disposition', `attachment; filename="${safeName}"`);
+    blob.body.pipe(res);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[admin-contact.consultant file download]', e?.message);
+    return res.status(500).json({ error: 'server_error' });
+  }
+};
+
 module.exports = {
   listOpen,
   getDetail,
@@ -342,6 +524,16 @@ module.exports = {
   resolveTicket,
   assignTicket,
   linkUser,
-  consultants: { list, upsert, remove },
+  consultants: {
+    list,
+    upsert,
+    remove,
+    files: {
+      list: listConsultantFilesHandler,
+      upload: uploadConsultantFileHandler,
+      remove: deleteConsultantFileHandler,
+      download: downloadConsultantFileHandler,
+    },
+  },
   availability: { get: getAvailabilityHandler, put: putAvailabilityHandler },
 };

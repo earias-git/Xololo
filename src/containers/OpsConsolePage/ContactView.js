@@ -688,7 +688,54 @@ const emptyConsultant = () => ({
   isActive: true,
   notes: '',
   specialties: { states: [], communities: [], topics: [] },
+  // ADR-013 PR A — file fiscal y legal del consultor.
+  tipoPersona: '',           // 'PF' | 'PM' | ''
+  rfc: '',
+  razonSocial: '',
+  regimenFiscal: '',
+  cpFiscal: '',
+  estadoFiscal: '',
+  municipioFiscal: '',
+  modoPago: '',              // 'factura' | 'honorarios' | 'asimilado' | 'comision'
+  operador: { nombre: '', email: '', puesto: '' },
+  role: 'CX',                // 'CX' | 'CXL'
+  leaderScope: { type: '', value: '' },
+  cxlUserId: '',
+  status: 'active',          // 'active' | 'inactive' | 'resigned'
+  resignedReason: '',
+  contratoFirmado: false,
 });
+
+// ADR-013 PR A — opciones de régimen SAT para dropdown del consultor
+// (reusables con el catálogo CFDI del seller).
+const CONSULTANT_REGIMEN_OPTIONS = [
+  { code: '612', label: '612 — Actividades Empresariales y Profesionales' },
+  { code: '621', label: '621 — Incorporación Fiscal (RIF)' },
+  { code: '626', label: '626 — RESICO (recomendado para PF consultor)' },
+  { code: '601', label: '601 — General de Ley Personas Morales' },
+  { code: '603', label: '603 — PM con Fines no Lucrativos' },
+];
+const CONSULTANT_PAY_MODE_OPTIONS = [
+  { value: 'factura', label: 'Factura CFDI (ideal — Xololo autofactura con Gigstack)' },
+  { value: 'honorarios', label: 'Honorarios (sin factura — Xololo retiene ISR + IVA)' },
+  { value: 'asimilado', label: 'Asimilado a salarios' },
+  { value: 'comision', label: 'Comisión mercantil' },
+];
+const CONSULTANT_FILE_KINDS_UI = [
+  { value: 'csf', label: 'CSF (Constancia de Situación Fiscal SAT)' },
+  { value: 'contrato', label: 'Contrato Xololo firmado' },
+  { value: 'acta', label: 'Acta constitutiva (solo PM)' },
+  { value: 'ine_consultor', label: 'INE del consultor (PF)' },
+  { value: 'ine_operador', label: 'INE del operador (si PM)' },
+  { value: 'comprobante_dom', label: 'Comprobante de domicilio ≤ 3 meses' },
+  { value: 'rfc', label: 'Cédula del RFC' },
+  { value: 'otro', label: 'Otro documento' },
+];
+const CONSULTANT_LEADER_SCOPE_TYPES = [
+  { value: 'community', label: 'Comunidad (ej. OPF)' },
+  { value: 'state', label: 'Estado' },
+  { value: 'region', label: 'Región (varios estados)' },
+];
 
 // XOLOLO 2026-12-11 — PR 6: editor de horarios del scheduler Xololo.
 const DAYS_UI = [
@@ -1024,7 +1071,25 @@ const ConsultantsTab = () => {
                 </button>
                 <button
                   type="button"
-                  onClick={() => setEditing({ ...c })}
+                  onClick={() =>
+                    setEditing({
+                      // ADR-013 PR A — mergea defaults para que los campos
+                      // nuevos (fiscal/legal) aparezcan controlados aunque
+                      // el record viejo no los traiga.
+                      ...emptyConsultant(),
+                      ...c,
+                      operador: { ...emptyConsultant().operador, ...(c.operador || {}) },
+                      leaderScope: {
+                        ...emptyConsultant().leaderScope,
+                        ...(c.leaderScope || {}),
+                      },
+                      specialties: {
+                        states: c.specialties?.states || [],
+                        communities: c.specialties?.communities || [],
+                        topics: c.specialties?.topics || [],
+                      },
+                    })
+                  }
                   style={{ padding: '4px 10px', fontSize: 12, cursor: 'pointer' }}
                 >
                   Editar
@@ -1196,6 +1261,304 @@ const ConsultantsTab = () => {
                 Activo (recibe asignaciones)
               </label>
 
+              {/* ADR-013 PR A — Datos fiscales del consultor */}
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Datos fiscales</legend>
+                <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 1fr' }}>
+                  <label style={{ fontSize: 12 }}>
+                    Tipo de persona
+                    <select
+                      value={editing.tipoPersona || ''}
+                      onChange={e => setEditing({ ...editing, tipoPersona: e.target.value })}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    >
+                      <option value="">— Elige —</option>
+                      <option value="PF">Persona Física</option>
+                      <option value="PM">Persona Moral</option>
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    Modo de pago Xololo → consultor
+                    <select
+                      value={editing.modoPago || ''}
+                      onChange={e => setEditing({ ...editing, modoPago: e.target.value })}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    >
+                      <option value="">— Elige —</option>
+                      {CONSULTANT_PAY_MODE_OPTIONS.map(o => (
+                        <option key={o.value} value={o.value}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    RFC
+                    <input
+                      type="text"
+                      value={editing.rfc || ''}
+                      maxLength={13}
+                      onChange={e =>
+                        setEditing({ ...editing, rfc: e.target.value.toUpperCase().replace(/\s+/g, '') })
+                      }
+                      placeholder={editing.tipoPersona === 'PM' ? 'XXX010101XX0' : 'XXXX010101XX0'}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    Razón social / Nombre fiscal
+                    <input
+                      type="text"
+                      value={editing.razonSocial || ''}
+                      onChange={e => setEditing({ ...editing, razonSocial: e.target.value })}
+                      placeholder={editing.tipoPersona === 'PM' ? 'MI EMPRESA SA DE CV' : 'NOMBRE APELLIDO1 APELLIDO2'}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    Régimen fiscal SAT
+                    <select
+                      value={editing.regimenFiscal || ''}
+                      onChange={e => setEditing({ ...editing, regimenFiscal: e.target.value })}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    >
+                      <option value="">— Elige —</option>
+                      {CONSULTANT_REGIMEN_OPTIONS.map(o => (
+                        <option key={o.code} value={o.code}>
+                          {o.label}
+                        </option>
+                      ))}
+                    </select>
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    CP del domicilio fiscal
+                    <input
+                      type="text"
+                      maxLength={5}
+                      value={editing.cpFiscal || ''}
+                      onChange={e => setEditing({ ...editing, cpFiscal: e.target.value.replace(/\D/g, '') })}
+                      placeholder="04000"
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    Estado del domicilio fiscal
+                    <input
+                      type="text"
+                      value={editing.estadoFiscal || ''}
+                      onChange={e => setEditing({ ...editing, estadoFiscal: e.target.value })}
+                      placeholder="Querétaro"
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                  <label style={{ fontSize: 12 }}>
+                    Municipio del domicilio fiscal
+                    <input
+                      type="text"
+                      value={editing.municipioFiscal || ''}
+                      onChange={e => setEditing({ ...editing, municipioFiscal: e.target.value })}
+                      placeholder="Querétaro"
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                </div>
+                <p style={{ fontSize: 11, color: '#6b7280', margin: '8px 0 0' }}>
+                  Municipio se usa para asignación geográfica por proximidad (regla #6 de
+                  comisiones). Cuando llegue Gigstack, estos datos se validan automáticamente
+                  contra la CSF del SAT.
+                </p>
+              </fieldset>
+
+              {/* ADR-013 PR A — Operador (solo si PM) */}
+              {editing.tipoPersona === 'PM' ? (
+                <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                  <legend style={{ fontSize: 12, color: '#6b7280' }}>
+                    Operador responsable (persona física que atiende en nombre de la PM)
+                  </legend>
+                  <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 1fr 1fr' }}>
+                    <label style={{ fontSize: 12 }}>
+                      Nombre completo
+                      <input
+                        type="text"
+                        value={editing.operador?.nombre || ''}
+                        onChange={e =>
+                          setEditing({
+                            ...editing,
+                            operador: { ...editing.operador, nombre: e.target.value },
+                          })
+                        }
+                        style={{ width: '100%', padding: 6, marginTop: 2 }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 12 }}>
+                      Email
+                      <input
+                        type="email"
+                        value={editing.operador?.email || ''}
+                        onChange={e =>
+                          setEditing({
+                            ...editing,
+                            operador: { ...editing.operador, email: e.target.value.toLowerCase() },
+                          })
+                        }
+                        style={{ width: '100%', padding: 6, marginTop: 2 }}
+                      />
+                    </label>
+                    <label style={{ fontSize: 12 }}>
+                      Puesto
+                      <input
+                        type="text"
+                        value={editing.operador?.puesto || ''}
+                        onChange={e =>
+                          setEditing({
+                            ...editing,
+                            operador: { ...editing.operador, puesto: e.target.value },
+                          })
+                        }
+                        placeholder="Representante legal"
+                        style={{ width: '100%', padding: 6, marginTop: 2 }}
+                      />
+                    </label>
+                  </div>
+                </fieldset>
+              ) : null}
+
+              {/* ADR-013 PR A — Rol y jerarquía (CX / CXL) */}
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Rol y jerarquía</legend>
+                <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
+                  <label style={{ fontSize: 13 }}>
+                    <input
+                      type="radio"
+                      name="consultantRole"
+                      checked={editing.role === 'CX'}
+                      onChange={() => setEditing({ ...editing, role: 'CX' })}
+                    />{' '}
+                    CX — Consultor Xololo (comisión 20%)
+                  </label>
+                  <label style={{ fontSize: 13 }}>
+                    <input
+                      type="radio"
+                      name="consultantRole"
+                      checked={editing.role === 'CXL'}
+                      onChange={() => setEditing({ ...editing, role: 'CXL' })}
+                    />{' '}
+                    CXL — Consultor Xololo Líder (+5% sobre su cadena)
+                  </label>
+                </div>
+                {editing.role === 'CXL' ? (
+                  <div style={{ display: 'grid', gap: 8, gridTemplateColumns: '1fr 1fr', marginTop: 8 }}>
+                    <label style={{ fontSize: 12 }}>
+                      Lidera por
+                      <select
+                        value={editing.leaderScope?.type || ''}
+                        onChange={e =>
+                          setEditing({
+                            ...editing,
+                            leaderScope: { ...editing.leaderScope, type: e.target.value },
+                          })
+                        }
+                        style={{ width: '100%', padding: 6, marginTop: 2 }}
+                      >
+                        <option value="">— Elige —</option>
+                        {CONSULTANT_LEADER_SCOPE_TYPES.map(o => (
+                          <option key={o.value} value={o.value}>
+                            {o.label}
+                          </option>
+                        ))}
+                      </select>
+                    </label>
+                    <label style={{ fontSize: 12 }}>
+                      Valor del ámbito
+                      <input
+                        type="text"
+                        value={editing.leaderScope?.value || ''}
+                        onChange={e =>
+                          setEditing({
+                            ...editing,
+                            leaderScope: { ...editing.leaderScope, value: e.target.value },
+                          })
+                        }
+                        placeholder={editing.leaderScope?.type === 'community' ? 'opf' : 'Querétaro'}
+                        style={{ width: '100%', padding: 6, marginTop: 2 }}
+                      />
+                    </label>
+                  </div>
+                ) : (
+                  <label style={{ fontSize: 12, display: 'block', marginTop: 8 }}>
+                    Líder (CXL) de este CX — opcional
+                    <input
+                      type="text"
+                      value={editing.cxlUserId || ''}
+                      onChange={e => setEditing({ ...editing, cxlUserId: e.target.value.trim() })}
+                      placeholder="userId del CXL"
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                )}
+              </fieldset>
+
+              {/* ADR-013 PR A — Status + contrato */}
+              <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+                <legend style={{ fontSize: 12, color: '#6b7280' }}>Status</legend>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', fontSize: 13 }}>
+                  <label>
+                    <input
+                      type="radio"
+                      name="consultantStatus"
+                      checked={editing.status === 'active'}
+                      onChange={() => setEditing({ ...editing, status: 'active', isActive: true })}
+                    />{' '}
+                    Activo
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="consultantStatus"
+                      checked={editing.status === 'inactive'}
+                      onChange={() => setEditing({ ...editing, status: 'inactive', isActive: false })}
+                    />{' '}
+                    Inactivo (pausa)
+                  </label>
+                  <label>
+                    <input
+                      type="radio"
+                      name="consultantStatus"
+                      checked={editing.status === 'resigned'}
+                      onChange={() => setEditing({ ...editing, status: 'resigned', isActive: false })}
+                    />{' '}
+                    Renunció / salió de Xololo
+                  </label>
+                </div>
+                {editing.status === 'resigned' ? (
+                  <label style={{ display: 'block', fontSize: 12, marginTop: 8 }}>
+                    Motivo de la renuncia
+                    <input
+                      type="text"
+                      value={editing.resignedReason || ''}
+                      onChange={e => setEditing({ ...editing, resignedReason: e.target.value })}
+                      style={{ width: '100%', padding: 6, marginTop: 2 }}
+                    />
+                  </label>
+                ) : null}
+                <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13, marginTop: 8 }}>
+                  <input
+                    type="checkbox"
+                    checked={!!editing.contratoFirmado}
+                    onChange={e =>
+                      setEditing({
+                        ...editing,
+                        contratoFirmado: e.target.checked,
+                        contratoFirmadoAt: e.target.checked
+                          ? new Date().toISOString()
+                          : null,
+                      })
+                    }
+                  />
+                  Contrato Xololo firmado
+                </label>
+              </fieldset>
+
               <label style={{ display: 'block', fontSize: 12, color: '#6b7280' }}>
                 Notas internas
                 <textarea
@@ -1205,6 +1568,13 @@ const ConsultantsTab = () => {
                   style={{ width: '100%', padding: 8, marginTop: 4, border: '1px solid #e5e7eb', borderRadius: 6 }}
                 />
               </label>
+
+              {/* ADR-013 PR A — File legal del consultor */}
+              {editing.userId ? <ConsultantFilesPanel userId={editing.userId} /> : (
+                <p style={{ fontSize: 12, color: '#6b7280' }}>
+                  Guarda el consultor primero para poder subirle documentos.
+                </p>
+              )}
             </div>
             <div style={{ marginTop: 16, display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
               <button type="button" onClick={() => setEditing(null)} style={{ padding: '8px 14px' }}>
@@ -1218,6 +1588,145 @@ const ConsultantsTab = () => {
         </div>
       ) : null}
     </div>
+  );
+};
+
+// ---------------------------------------------------------------------
+// ADR-013 PR A — Panel de documentos legales del consultor
+// ---------------------------------------------------------------------
+
+const ConsultantFilesPanel = ({ userId }) => {
+  const [items, setItems] = React.useState([]);
+  const [loading, setLoading] = React.useState(true);
+  const [uploading, setUploading] = React.useState(false);
+  const [kind, setKind] = React.useState('csf');
+
+  const refresh = React.useCallback(async () => {
+    setLoading(true);
+    const r = await api(`/api/admin/consultants/${userId}/files`);
+    setItems(r.ok && Array.isArray(r.data?.items) ? r.data.items : []);
+    setLoading(false);
+  }, [userId]);
+
+  React.useEffect(() => {
+    refresh();
+  }, [refresh]);
+
+  const onFileChange = async e => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 15 * 1024 * 1024) {
+      alert('Archivo demasiado grande (máximo 15 MB).');
+      e.target.value = '';
+      return;
+    }
+    setUploading(true);
+    try {
+      const buf = await file.arrayBuffer();
+      const b64 = btoa(String.fromCharCode(...new Uint8Array(buf)));
+      const r = await api(`/api/admin/consultants/${userId}/files`, {
+        method: 'POST',
+        body: {
+          kind,
+          filename: file.name,
+          contentType: file.type || 'application/octet-stream',
+          dataBase64: b64,
+        },
+      });
+      if (!r.ok) {
+        alert(r.data?.error || 'No pudimos subir el archivo.');
+      } else {
+        await refresh();
+      }
+    } finally {
+      setUploading(false);
+      e.target.value = '';
+    }
+  };
+
+  const onDelete = async fileId => {
+    if (!window.confirm('¿Borrar este documento?')) return;
+    const r = await api(`/api/admin/consultants/${userId}/files/${fileId}`, {
+      method: 'DELETE',
+    });
+    if (!r.ok) {
+      alert(r.data?.error || 'No pudimos borrar.');
+      return;
+    }
+    await refresh();
+  };
+
+  return (
+    <fieldset style={{ border: '1px solid #e5e7eb', borderRadius: 6, padding: 10 }}>
+      <legend style={{ fontSize: 12, color: '#6b7280' }}>File legal del consultor</legend>
+      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+        <select
+          value={kind}
+          onChange={e => setKind(e.target.value)}
+          style={{ padding: 6, fontSize: 12 }}
+        >
+          {CONSULTANT_FILE_KINDS_UI.map(k => (
+            <option key={k.value} value={k.value}>
+              {k.label}
+            </option>
+          ))}
+        </select>
+        <input
+          type="file"
+          onChange={onFileChange}
+          disabled={uploading}
+          accept="application/pdf,image/jpeg,image/png,image/heic,image/webp"
+          style={{ fontSize: 12 }}
+        />
+        {uploading ? <span style={{ fontSize: 12 }}>Subiendo…</span> : null}
+      </div>
+      {loading ? (
+        <p style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>Cargando…</p>
+      ) : items.length === 0 ? (
+        <p style={{ fontSize: 12, color: '#6b7280', marginTop: 8 }}>
+          Sin documentos. Sube CSF, contrato firmado y IDs para completar el file.
+        </p>
+      ) : (
+        <table style={{ width: '100%', marginTop: 8, fontSize: 12 }}>
+          <thead>
+            <tr style={{ textAlign: 'left', borderBottom: '1px solid #e5e7eb' }}>
+              <th>Tipo</th>
+              <th>Nombre</th>
+              <th>Subido</th>
+              <th />
+            </tr>
+          </thead>
+          <tbody>
+            {items.map(f => (
+              <tr key={f.fileId} style={{ borderBottom: '1px solid #f1f5f9' }}>
+                <td style={{ padding: '6px 4px' }}>
+                  {CONSULTANT_FILE_KINDS_UI.find(k => k.value === f.kind)?.label || f.kind}
+                </td>
+                <td style={{ padding: '6px 4px' }}>{f.filename}</td>
+                <td style={{ padding: '6px 4px', color: '#6b7280' }}>
+                  {new Date(f.uploadedAt).toLocaleDateString('es-MX')}
+                </td>
+                <td style={{ padding: '6px 4px', textAlign: 'right' }}>
+                  <a
+                    href={`/api/admin/consultants/${userId}/files/${f.fileId}/download`}
+                    style={{ marginRight: 8 }}
+                  >
+                    Descargar
+                  </a>
+                  <button
+                    type="button"
+                    onClick={() => onDelete(f.fileId)}
+                    style={{ color: '#991b1b', background: 'none', border: 'none', cursor: 'pointer' }}
+                  >
+                    Borrar
+                  </button>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </fieldset>
   );
 };
 

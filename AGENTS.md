@@ -207,6 +207,16 @@ código marcado `XOLOLO LOCKED`, leer el ADR correspondiente.
   (`/comunidad/X`, `/region/X`, `/programa/X`). Primera comunidad
   oficial: OPF – Sector Verde. Taxonomía inicial en
   `docs/TAXONOMIA_SECTOR_VERDE.md`.
+- **ADR-013** — Consultores Xololo (CX / CXL). LOCKED: 20% suscripción
+  sobre bruto con IVA, onboarding $499 único, CXL +5% sobre su cadena
+  (25% total), split consultor-consultor **solo en suscripción**.
+  Causas de cambio cerradas. Asignación geográfica estado →
+  especialidad → municipio (proximidad). Todo CX/CXL es proveedor
+  Xololo con `tipoPersona` PF/PM, operador nombrado si PM, modoPago
+  (ideal=factura+autofactura Gigstack). File legal en R2
+  (`consultants/files/{userId}/...`). Status `resigned` ⇒
+  `isActive=false` automático. Modificar comisiones o causas de cambio
+  exige ADR + opinión fiscalista + commit cliente+server+Gigstack.
 - **Entidad legal Xololo** — Razón social oficial: **Xololo de México,
   S. de R.L. de C.V.** (constituida 5-dic-2026, Cuernavaca, Morelos).
   Datos canónicos en `src/config/xololoLegal.js`, PDFs del acta en

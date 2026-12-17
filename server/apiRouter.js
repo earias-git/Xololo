@@ -798,6 +798,30 @@ router.post(
   adminContact.consultants.remove
 );
 
+// XOLOLO ADR-013 PR A — file legal del consultor (CSF, contrato, acta, etc.).
+// Upload por base64 inline para no requerir multipart middleware. Hasta 15 MiB.
+router.get(
+  '/admin/consultants/:userId/files',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.consultants.files.list
+);
+router.post(
+  '/admin/consultants/:userId/files',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json({ limit: '20mb' }),
+  adminContact.consultants.files.upload
+);
+router.get(
+  '/admin/consultants/:userId/files/:fileId/download',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.consultants.files.download
+);
+router.delete(
+  '/admin/consultants/:userId/files/:fileId',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminContact.consultants.files.remove
+);
+
 // XOLOLO 2026-12-11 — PR 6: availability (scheduler) por consultor.
 router.get(
   '/admin/consultants/:userId/availability',

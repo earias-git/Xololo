@@ -112,6 +112,81 @@ const normalizeVideoUrl = raw => {
   return v.slice(0, 500);
 };
 
+// XOLOLO ADR-013 PR A — normalizadores para file fiscal/legal del consultor.
+const CONSULTANT_ROLES = new Set(['CX', 'CXL']);
+const CONSULTANT_PERSONAS = new Set(['PF', 'PM']);
+const CONSULTANT_PAY_MODES = new Set(['factura', 'honorarios', 'asimilado', 'comision']);
+const CONSULTANT_STATUSES = new Set(['active', 'inactive', 'resigned']);
+const CXL_SCOPE_TYPES = new Set(['community', 'state', 'region']);
+
+const trimmedOrNull = (v, max = 300) => {
+  if (v == null) return null;
+  const s = String(v).trim();
+  return s ? s.slice(0, max) : null;
+};
+
+const normalizeFiscalProfile = next => {
+  // Shape del "file fiscal" del consultor — todos opcionales. Si un
+  // campo no viene en next, respetamos el existente en el merge global.
+  const out = {};
+  if (next.tipoPersona !== undefined) {
+    const v = String(next.tipoPersona || '').toUpperCase();
+    out.tipoPersona = CONSULTANT_PERSONAS.has(v) ? v : null;
+  }
+  if (next.rfc !== undefined) {
+    out.rfc = trimmedOrNull(String(next.rfc || '').toUpperCase().replace(/\s+/g, ''), 13);
+  }
+  if (next.razonSocial !== undefined) out.razonSocial = trimmedOrNull(next.razonSocial, 300);
+  if (next.regimenFiscal !== undefined) out.regimenFiscal = trimmedOrNull(next.regimenFiscal, 4);
+  if (next.cpFiscal !== undefined) {
+    const v = String(next.cpFiscal || '').trim();
+    out.cpFiscal = /^\d{5}$/.test(v) ? v : null;
+  }
+  if (next.estadoFiscal !== undefined) out.estadoFiscal = trimmedOrNull(next.estadoFiscal, 60);
+  if (next.municipioFiscal !== undefined) {
+    out.municipioFiscal = trimmedOrNull(next.municipioFiscal, 120);
+  }
+  if (next.modoPago !== undefined) {
+    const v = String(next.modoPago || '').toLowerCase();
+    out.modoPago = CONSULTANT_PAY_MODES.has(v) ? v : null;
+  }
+  return out;
+};
+
+const normalizeOperador = next => {
+  // Operador = persona física responsable cuando el consultor es PM.
+  if (next.operador === undefined) return undefined;
+  if (next.operador === null) return null;
+  const o = next.operador || {};
+  return {
+    nombre: trimmedOrNull(o.nombre, 200),
+    email: trimmedOrNull(String(o.email || '').toLowerCase(), 200),
+    puesto: trimmedOrNull(o.puesto, 120),
+  };
+};
+
+const normalizeLeaderScope = next => {
+  // Solo aplicable cuando role=CXL. Define sobre qué ámbito lidera.
+  if (next.leaderScope === undefined) return undefined;
+  if (next.leaderScope === null) return null;
+  const s = next.leaderScope || {};
+  const type = CXL_SCOPE_TYPES.has(s.type) ? s.type : null;
+  if (!type) return null;
+  return { type, value: trimmedOrNull(s.value, 120) };
+};
+
+const normalizeRole = next => {
+  if (next.role === undefined) return undefined;
+  const v = String(next.role || '').toUpperCase();
+  return CONSULTANT_ROLES.has(v) ? v : 'CX';
+};
+
+const normalizeStatus = next => {
+  if (next.status === undefined) return undefined;
+  const v = String(next.status || '').toLowerCase();
+  return CONSULTANT_STATUSES.has(v) ? v : 'active';
+};
+
 const upsertConsultant = async (next, { operatorEmail } = {}) => {
   const now = new Date().toISOString();
   const existing = next.userId ? await getObjectJson(keyByUser(next.userId)) : null;
@@ -151,13 +226,93 @@ const upsertConsultant = async (next, { operatorEmail } = {}) => {
             ? next.specialties.topics
             : Array.isArray(existingSp.topics) ? existingSp.topics : [],
         };
+  // ADR-013 PR A — file fiscal y legal del consultor. Patches
+  // parciales: si next no trae el campo, conservamos el existing.
+  const fiscalPatch = normalizeFiscalProfile(next);
+  const existingFiscal = {
+    tipoPersona: existing?.tipoPersona || null,
+    rfc: existing?.rfc || null,
+    razonSocial: existing?.razonSocial || null,
+    regimenFiscal: existing?.regimenFiscal || null,
+    cpFiscal: existing?.cpFiscal || null,
+    estadoFiscal: existing?.estadoFiscal || null,
+    municipioFiscal: existing?.municipioFiscal || null,
+    modoPago: existing?.modoPago || null,
+  };
+  const mergedFiscal = { ...existingFiscal, ...fiscalPatch };
+
+  const operadorPatch = normalizeOperador(next);
+  const operador =
+    operadorPatch === undefined
+      ? existing?.operador || null
+      : operadorPatch;
+
+  const rolePatch = normalizeRole(next);
+  const role =
+    rolePatch === undefined ? existing?.role || 'CX' : rolePatch;
+
+  const leaderScopePatch = normalizeLeaderScope(next);
+  const leaderScope =
+    leaderScopePatch === undefined
+      ? existing?.leaderScope || null
+      : leaderScopePatch;
+
+  const cxlUserId =
+    next.cxlUserId === undefined
+      ? existing?.cxlUserId || null
+      : trimmedOrNull(next.cxlUserId, 64);
+
+  const statusPatch = normalizeStatus(next);
+  const status =
+    statusPatch === undefined ? existing?.status || 'active' : statusPatch;
+
+  const resignedAt =
+    next.resignedAt === undefined
+      ? existing?.resignedAt || null
+      : next.resignedAt || null;
+  const resignedReason =
+    next.resignedReason === undefined
+      ? existing?.resignedReason || null
+      : trimmedOrNull(next.resignedReason, 500);
+
+  const contratoFirmado =
+    typeof next.contratoFirmado === 'boolean'
+      ? next.contratoFirmado
+      : existing?.contratoFirmado === true;
+  const contratoFirmadoAt =
+    next.contratoFirmadoAt === undefined
+      ? existing?.contratoFirmadoAt || null
+      : next.contratoFirmadoAt || null;
+
+  // status 'resigned' implica isActive=false; sincronizar para que el
+  // motor de asignación lo saque del pool activo.
+  const isActive =
+    status === 'resigned'
+      ? false
+      : status === 'inactive'
+      ? false
+      : typeof next.isActive === 'boolean'
+      ? next.isActive
+      : existing?.isActive ?? true;
+
   const merged = {
     ...(existing || {}),
     ...next,
     calendlyUrl,
     promoVideoUrl,
     specialties: mergedSpecialties,
-    isActive: typeof next.isActive === 'boolean' ? next.isActive : existing?.isActive ?? true,
+    // File fiscal y legal (ADR-013 PR A)
+    ...mergedFiscal,
+    operador,
+    role,
+    leaderScope: role === 'CXL' ? leaderScope : null,
+    cxlUserId: role === 'CX' ? cxlUserId : null,
+    contratoFirmado,
+    contratoFirmadoAt,
+    status,
+    resignedAt,
+    resignedReason,
+    isActive,
     updatedAt: now,
     updatedBy: operatorEmail || existing?.updatedBy || null,
     createdAt: existing?.createdAt || now,
@@ -222,4 +377,10 @@ module.exports = {
   findConsultantByEmail,
   listConsultants,
   removeConsultant,
+  // ADR-013 PR A — expuestos para validación en los endpoints admin.
+  CONSULTANT_ROLES,
+  CONSULTANT_PERSONAS,
+  CONSULTANT_PAY_MODES,
+  CONSULTANT_STATUSES,
+  CXL_SCOPE_TYPES,
 };
