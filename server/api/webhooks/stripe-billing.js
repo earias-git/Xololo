@@ -43,6 +43,10 @@ const {
 const { getIntegrationSdk } = require('../../api-util/integrationSdk');
 const { sendEventNotifications } = require('../../api-util/notifications');
 const { fulfillPublicShippingGuide } = require('../../api-util/publicShippingFulfill');
+// XOLOLO ADR-013 PR C — registrar comisiones al consultor al cobrar.
+const {
+  recordCommissionsForInvoice,
+} = require('../../api-util/commissionsRecorder');
 
 const WEBHOOK_SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET;
 
@@ -161,6 +165,49 @@ module.exports = async (req, res) => {
         extra: onboardingIncluded ? { onboardingFeePaid: true } : {},
       });
       await notifySeller(isdk, sellerId, 'seller.subscription_started', updated);
+    } else if (event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded') {
+      // XOLOLO ADR-013 PR C — Generar commissionEntries pending_payment
+      // para el consultor del seller (y su CXL si aplica). NO bloqueamos
+      // el 200: si falla el recorder, log y seguimos; el ciclo de
+      // reconciliación OPS (PR D) puede corregirlo luego.
+      const invoice = event.data.object;
+      if (!invoice.subscription) {
+        return res
+          .status(200)
+          .json({ ok: true, processed: false, reason: 'not_subscription_invoice', type: event.type });
+      }
+      let recorderResult = null;
+      try {
+        const subscription = await stripe.subscriptions.retrieve(invoice.subscription);
+        const sellerId = getSellerIdFromSubscription(subscription);
+        if (sellerId) {
+          // Expande lines con lookup_key para que el recorder pueda
+          // distinguir onboarding del plan recurrente.
+          const fullInvoice = await stripe.invoices.retrieve(invoice.id, {
+            expand: ['lines.data.price'],
+          });
+          recorderResult = await recordCommissionsForInvoice({
+            invoice: fullInvoice,
+            sellerUserId: sellerId,
+          });
+          // Sync del metadata — mantiene currentPeriodEnd fresco tras el
+          // cobro. Idempotente con el customer.subscription.updated que
+          // Stripe suele disparar junto con invoice.paid.
+          await syncSubscriptionMetadata({ isdk, sellerId, subscription });
+        }
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          '[stripe-billing invoice.paid] recorder falló:',
+          e?.message || e
+        );
+      }
+      return res.status(200).json({
+        ok: true,
+        processed: true,
+        type: event.type,
+        commissions: recorderResult,
+      });
     } else if (event.type === 'invoice.payment_failed') {
       const invoice = event.data.object;
       if (!invoice.subscription) {

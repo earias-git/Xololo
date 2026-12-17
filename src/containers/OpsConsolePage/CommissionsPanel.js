@@ -170,10 +170,12 @@ const CommissionsPanel = ({ apiPath }) => {
         />
         <SummaryTile
           label="Pagado en el historial"
-          value={formatMxn(history?.totals?.paidSubunits || 0)}
+          value={formatMxn(history?.totals?.paidGrossSubunits || 0)}
           hint={
             history?.totals?.entriesCount
-              ? `${history.totals.entriesCount} línea(s) registrada(s)`
+              ? `${history.totals.entriesCount} línea(s) · pending ${formatMxn(
+                  history?.totals?.pendingGrossSubunits || 0
+                )}`
               : 'Sin pagos registrados aún'
           }
         />

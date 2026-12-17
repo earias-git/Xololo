@@ -20,6 +20,11 @@ const {
   SUBSCRIPTION_RATE,
   CXL_OVERRIDE_RATE,
 } = require('./consultantForecast');
+// XOLOLO ADR-013 PR C — historial real de commissionEntries en R2.
+const {
+  listByConsultant: listCommissionEntriesByConsultant,
+  aggregateHistoryByMonth,
+} = require('./commissionEntriesStorage');
 
 // Shape que necesita el motor:
 //   { sellerUserId, sellerDisplayName, sub: { plan, status, currentPeriodEnd,
@@ -186,10 +191,35 @@ const buildCommissionsPayload = async consultantUserId => {
       cxlSubordinatesCount: cxlSubordinates.length,
     },
     forecast,
-    // PR C poblará cuando existan commissionEntries en R2.
-    history: { months: [], totals: { entriesCount: 0, paidSubunits: 0 } },
+    // PR C: historial real de commissionEntries (pagados + pendientes
+    // registrados por el webhook invoice.paid).
+    history: await loadHistoryForConsultant(consultantUserId),
     growthScenarios,
   };
+};
+
+/**
+ * Lee commissionEntries del consultor en R2 y los agrupa por mes.
+ * Silent-fail: si R2 no responde, devuelve shape vacío compatible con
+ * la UI (el dashboard no debe romper el forecast por el historial).
+ */
+const loadHistoryForConsultant = async consultantUserId => {
+  try {
+    const entries = await listCommissionEntriesByConsultant(consultantUserId);
+    return aggregateHistoryByMonth(entries);
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[consultantCommissionsEndpoint.history]', e?.message);
+    return {
+      months: [],
+      totals: {
+        entriesCount: 0,
+        paidGrossSubunits: 0,
+        pendingGrossSubunits: 0,
+        netPaidSubunits: 0,
+      },
+    };
+  }
 };
 
 module.exports = {
