@@ -2,6 +2,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 
 import { apiBaseUrl } from '../../util/api';
 import CommissionsPanel from './CommissionsPanel';
+import CommissionsCyclePanel from './CommissionsCyclePanel';
 
 import css from './OpsConsolePage.module.css';
 
@@ -1773,6 +1774,7 @@ const ContactView = ({ onBack }) => {
         {[
           { key: 'tickets', label: 'Tickets abiertos' },
           { key: 'consultants', label: 'Consultores' },
+          { key: 'cycle', label: '💰 Ciclo de pagos' },
         ].map(t => (
           <button
             key={t.key}
@@ -1793,7 +1795,13 @@ const ContactView = ({ onBack }) => {
         ))}
       </div>
 
-      {tab === 'tickets' ? <TicketsTab /> : <ConsultantsTab />}
+      {tab === 'tickets' ? (
+        <TicketsTab />
+      ) : tab === 'cycle' ? (
+        <CommissionsCyclePanel />
+      ) : (
+        <ConsultantsTab />
+      )}
     </div>
   );
 };

@@ -798,6 +798,31 @@ router.post(
   adminContact.consultants.remove
 );
 
+// XOLOLO ADR-013 PR D — Ciclo quincenal de pago a consultores.
+const adminCommissions = require('./api/admin-commissions');
+router.get(
+  '/admin/commissions/cycle',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminCommissions.getCycle
+);
+router.post(
+  '/admin/commissions/mark-paid',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminCommissions.markPaid
+);
+router.post(
+  '/admin/commissions/void',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminCommissions.voidEntries
+);
+router.get(
+  '/admin/commissions/recent',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminCommissions.listRecentCycles
+);
+
 // XOLOLO ADR-013 PR B.5 — "Mis comisiones" de un consultor desde el admin.
 router.get(
   '/admin/consultants/:userId/commissions',
