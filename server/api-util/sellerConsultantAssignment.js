@@ -171,6 +171,11 @@ const assignConsultant = async ({
   sellerSnapshot,
   assignmentType = 'manual',
   by,
+  // XOLOLO ADR-013 PR E — razón del movimiento. Opcional: si viene,
+  // también se escribe en el storage de history de transferencias.
+  reason = null,
+  subreason = null,
+  note = null,
 }) => {
   if (!sellerUserId) throw new Error('seller_user_id_required');
   if (!consultantUserId) throw new Error('consultant_user_id_required');
@@ -226,13 +231,45 @@ const assignConsultant = async ({
     consultantSnapshot: consultantSnapshot || null,
   });
 
+  // XOLOLO ADR-013 PR E — graba el movimiento en el historial dedicado.
+  // Si no vino reason explícita, usa INITIAL_ASSIGNMENT para primera
+  // asignación o se queda en null (OPS dice "no clasificado").
+  try {
+    const { recordTransfer, REASONS } = require('./portfolioTransferHistory');
+    let effectiveReason = reason;
+    if (!effectiveReason) {
+      effectiveReason = prevMeta.userId
+        ? null // cambio sin razón explícita — admite para no romper flujos antiguos
+        : REASONS.INITIAL_ASSIGNMENT;
+    }
+    if (effectiveReason) {
+      await recordTransfer({
+        sellerUserId,
+        sellerSnapshot: sellerSnapshot || null,
+        fromConsultantUserId: prevMeta.userId || null,
+        toConsultantUserId: consultantUserId,
+        toConsultantSnapshot: consultantSnapshot || null,
+        reason: effectiveReason,
+        subreason,
+        note,
+        by,
+      });
+    }
+  } catch (e) {
+    // Silent-fail: el history es auditoría, no debe bloquear la
+    // asignación real. OPS puede reconstruirlo desde la metadata del
+    // user si falta algo.
+    // eslint-disable-next-line no-console
+    console.warn('[sellerConsultantAssignment.recordTransfer]', e?.message);
+  }
+
   return newMeta;
 };
 
 /**
  * Quita la asignación de consultor del seller.
  */
-const removeConsultant = async ({ sellerUserId, by }) => {
+const removeConsultant = async ({ sellerUserId, by, reason = null, note = null }) => {
   if (!sellerUserId) throw new Error('seller_user_id_required');
   const isdk = getIntegrationSdk();
   if (!isdk) throw new Error('integration_api_missing');
@@ -268,6 +305,22 @@ const removeConsultant = async ({ sellerUserId, by }) => {
   });
 
   await deleteIndex(prevMeta.userId, sellerUserId);
+
+  // XOLOLO ADR-013 PR E — graba el unassign en el historial.
+  try {
+    const { recordTransfer, REASONS } = require('./portfolioTransferHistory');
+    await recordTransfer({
+      sellerUserId,
+      fromConsultantUserId: prevMeta.userId,
+      toConsultantUserId: null,
+      reason: reason || REASONS.UNASSIGNMENT,
+      note,
+      by,
+    });
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[sellerConsultantAssignment.recordTransfer unassign]', e?.message);
+  }
 
   return { removed: true, previousConsultantId: prevMeta.userId };
 };

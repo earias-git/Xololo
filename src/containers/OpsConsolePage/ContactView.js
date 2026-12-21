@@ -3,6 +3,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { apiBaseUrl } from '../../util/api';
 import CommissionsPanel from './CommissionsPanel';
 import CommissionsCyclePanel from './CommissionsCyclePanel';
+import PortfolioTransferHistoryPanel from './PortfolioTransferHistoryPanel';
 
 import css from './OpsConsolePage.module.css';
 
@@ -1594,6 +1595,28 @@ const ConsultantsTab = () => {
                   <div style={{ marginTop: 10 }}>
                     <CommissionsPanel
                       apiPath={`/api/admin/consultants/${editing.userId}/commissions`}
+                    />
+                  </div>
+                </details>
+              ) : null}
+
+              {/* ADR-013 PR E — historial de transferencias de cartera */}
+              {editing.userId ? (
+                <details
+                  style={{
+                    border: '1px solid #e5e7eb',
+                    borderRadius: 6,
+                    padding: 10,
+                    background: '#fafafa',
+                  }}
+                >
+                  <summary style={{ cursor: 'pointer', fontSize: 13, fontWeight: 600 }}>
+                    🔁 Movimientos de cartera (sellers recibidos y cedidos)
+                  </summary>
+                  <div style={{ marginTop: 10 }}>
+                    <PortfolioTransferHistoryPanel
+                      scope="consultant"
+                      userId={editing.userId}
                     />
                   </div>
                 </details>

@@ -798,6 +798,30 @@ router.post(
   adminContact.consultants.remove
 );
 
+// XOLOLO ADR-013 PR E — Transferencia de cartera + historial OPS.
+const adminPortfolioTransfer = require('./api/admin-portfolio-transfer');
+router.post(
+  '/admin/portfolio/transfer',
+  adminAuth.requireOperator({ requireMfa: false }),
+  bodyParser.json(),
+  adminPortfolioTransfer.transfer
+);
+router.get(
+  '/admin/portfolio/history/seller/:sellerUserId',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminPortfolioTransfer.historyBySeller
+);
+router.get(
+  '/admin/portfolio/history/consultant/:userId',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminPortfolioTransfer.historyByConsultant
+);
+router.get(
+  '/admin/portfolio/reasons',
+  adminAuth.requireOperator({ requireMfa: false }),
+  adminPortfolioTransfer.listReasons
+);
+
 // XOLOLO ADR-013 PR D — Ciclo quincenal de pago a consultores.
 const adminCommissions = require('./api/admin-commissions');
 router.get(

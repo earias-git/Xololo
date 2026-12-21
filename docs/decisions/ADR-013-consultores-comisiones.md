@@ -100,7 +100,7 @@ Cada consultor es un proveedor de Xololo. Tiene:
 | **B.5** | Dashboard forecast + endpoints + UI + history real | ✅ 2026-12-17 |
 | **C** | Webhook `invoice.paid` → crea `commissionEntries` | ✅ 2026-12-17 |
 | **D** | Ventana 15/30 + payout OPS + hook autofactura Gigstack | ✅ 2026-12-17 |
-| E | Historial de transferencias de cartera + razones | pending |
+| **E** | Historial de transferencias de cartera + razones | ✅ 2026-12-21 |
 | F | (opcional) Shark tank estado | later |
 
 ## Motor (PR B)
