@@ -12,11 +12,44 @@ const { getIntegrationSdk } = require('./integrationSdk');
 
 // Mapa shape Sharetribe → snapshot plano. Lo guardamos como leaf data
 // en el ticket para no depender de refrescos del SDK después.
+// XOLOLO 2026-12-21 — bug fix CRM: antes devolvíamos snapshot para
+// CUALQUIER user de Sharetribe (buyers y cuentas creadas sin ser
+// sellers). Eso disparaba dos efectos no deseados en el inbox:
+//   1. Badge "SELLER" falso positivo en el card del ticket.
+//   2. Regla 0 `explicit_portfolio` ganaba el matching y asignaba el
+//      lead al consultor que ese user tuviera por asignación histórica
+//      (p.ej. de un ticket previo auto-linkeado), ignorando el state
+//      del nuevo prospect.
+//
+// Un user es SELLER real para efectos del CRM solo si tiene alguna de:
+//   - publicData.sellerMode explícito ('store' | 'casual_reseller'),
+//   - metadata.xololoSubscription con registro de suscripción,
+//   - metadata.sellerSince seteado por el flujo de alta,
+//   - verified badge activo.
+// Si ninguna: es buyer/prospect → devolver null y el ticket queda
+// como lead regular sin seller atado.
+const isActualSeller = ({ publicData, metadata }) => {
+  const sellerModeExplicit =
+    typeof publicData.sellerMode === 'string' &&
+    ['store', 'casual_reseller'].includes(publicData.sellerMode);
+  const hasSubRecord =
+    !!(metadata.xololoSubscription || metadata.subscription);
+  const hasSellerSince = !!metadata.sellerSince;
+  const verified = publicData.xololoVerified;
+  const isVerified =
+    verified === true ||
+    (verified && typeof verified === 'object' && verified.active === true);
+  return !!(sellerModeExplicit || hasSubRecord || hasSellerSince || isVerified);
+};
+
 const toSellerSnapshot = user => {
   if (!user?.id?.uuid) return null;
   const profile = user.attributes?.profile || {};
   const publicData = profile.publicData || {};
   const metadata = profile.metadata || {};
+
+  if (!isActualSeller({ publicData, metadata })) return null;
+
   const subscription = metadata.xololoSubscription || metadata.subscription || null;
   const verified = publicData.xololoVerified;
   const isVerified =
@@ -30,9 +63,6 @@ const toSellerSnapshot = user => {
       ? {
           status: subscription.status || null,
           tier: subscription.tier || null,
-          // XOLOLO 2026-12-15 — PR 16c follow-up: necesitamos plan
-          // (billing cycle) separado del tier para detectar la
-          // oportunidad "pasar a anual".
           plan: subscription.plan || null,
           currentPeriodEnd: subscription.currentPeriodEnd || null,
         }
@@ -65,4 +95,6 @@ const lookupSellerByEmail = async email => {
 module.exports = {
   lookupSellerByEmail,
   toSellerSnapshot,
+  // Expuesto para tests.
+  isActualSeller,
 };
