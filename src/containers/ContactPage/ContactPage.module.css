@@ -27,6 +27,25 @@
   margin: 0;
 }
 
+.supportHint {
+  margin: 12px 0 0;
+  font-size: 14px;
+  color: #6b7280;
+  background: #f9fafb;
+  border: 1px solid #e5e7eb;
+  border-radius: 8px;
+  padding: 10px 14px;
+}
+
+.supportHint a {
+  color: #4f46e5;
+  font-weight: 600;
+  text-decoration: none;
+}
+.supportHint a:hover {
+  text-decoration: underline;
+}
+
 .card {
   background: #ecfdf5;
   border: 1px solid #a7f3d0;

@@ -1,14 +1,19 @@
-// XOLOLO 2026-12-10 — Xololo CRM PR 1: página pública /contacto.
+// XOLOLO 2026-12-10 → 2026-12-21 — página pública /contacto (Ventas /
+// Consultoría).
 //
-// Form sencillo (nombre, email, teléfono, estado, tema, mensaje) que
-// pega a POST /api/contact/submit. El endpoint persiste en R2 y dispara
-// dos emails:
-//   · acuse al interesado
-//   · aviso al inbox de OPS (earias@jmtconsultores.mx por defecto)
+// Form para PROSPECTOS que quieren vender en Xololo o conocer la
+// plataforma. Público — no requiere login. Topics restringidos a
+// pre-venta (presentación, publicar, configurar, onboarding, OPF, otro).
+// Modalidades de contacto con consultor: llamada o videollamada (la
+// cita presencial se acuerda DESPUÉS del primer contacto, no desde el
+// form).
 //
-// En PR 2 OPS podrá listar los tickets abiertos; en PR 3 se asigna a un
-// consultor según estado / comunidad / historial. En PR 4 se agrega el
-// video de Xololo Academy al acuse según el tema.
+// Users registrados que necesiten SOPORTE post-venta usan /soporte.
+//
+// El endpoint POST /api/contact/submit persiste en R2 y dispara:
+//   · acuse al interesado (con CTA a agendar videollamada si aplica)
+//   · aviso al consultor asignado
+//   · aviso al inbox de OPS
 
 import React, { useState } from 'react';
 import { useSelector } from 'react-redux';
@@ -68,22 +73,23 @@ const MX_STATES = [
   'Zacatecas',
 ];
 
+// XOLOLO 2026-12-21 — /contacto es el form de VENTAS / CONSULTORÍA.
+// Solo topics pre-venta aquí. Los topics post-venta (envíos, pagos,
+// reportar problema) viven en /soporte y requieren login.
 const TOPICS = [
   { value: 'presentacion_xololo', label: 'Presentación Xololo' },
   { value: 'publicar_producto', label: 'Publicar un producto' },
   { value: 'configurar_tienda', label: 'Configurar mi tienda' },
   { value: 'onboarding', label: 'Onboarding de mi tienda' },
-  { value: 'envios', label: 'Dudas de paquetería / envíos' },
-  { value: 'pagos', label: 'Cobros / pagos' },
-  { value: 'comprar_seguro', label: 'Comprar con seguridad' },
   { value: 'comunidad_opf', label: 'Comunidad OPF (Sector Verde)' },
-  { value: 'reportar_problema', label: 'Reportar un problema' },
+  { value: 'comprar_seguro', label: 'Comprar con seguridad' },
   { value: 'otro', label: 'Otro' },
 ];
 
-// XOLOLO 2026-12-11 — PR 5: lista blanca de topics que ofrecen
-// videollamada pre-venta (coincide con SELLER_PROSPECT_TOPICS en
-// server/api-util/contactTopics.js — mantener en sync).
+// Topics donde ofrecemos agendar con consultor (coincide con
+// SELLER_PROSPECT_TOPICS en server/api-util/contactTopics.js). Para
+// comprar_seguro / otro guardamos el mensaje pero no mostramos las
+// modalidades de contacto directo con consultor.
 const SELLER_PROSPECT_TOPICS = [
   'presentacion_xololo',
   'publicar_producto',
@@ -122,15 +128,17 @@ const ContactPage = () => {
   const handleSubmit = async values => {
     setSubmitError(null);
     try {
-      // PR 5 + 2026-12-14: contactPreferences es un array con las
-      // modalidades que el prospecto acepta (call, video, inperson).
+      // PR 5 + 2026-12-14 → 2026-12-21: contactPreferences es un array
+      // con las modalidades que el prospecto acepta (call, video).
+      // Se eliminó 'inperson' — la cita presencial se acuerda después
+      // del primer contacto con el consultor, no desde el form.
       // wantsConsultant queda como señal derivada = true si eligió al
       // menos una, para no romper el resto del CRM que ya lo lee.
       const topic = values.topic || 'otro';
       const prefsRaw = Array.isArray(values.contactPreferences)
         ? values.contactPreferences
         : [];
-      const ALLOWED_PREFS = ['call', 'video', 'inperson'];
+      const ALLOWED_PREFS = ['call', 'video'];
       const contactPreferences = isSellerProspectTopic(topic)
         ? prefsRaw.filter(p => ALLOWED_PREFS.includes(p))
         : [];
@@ -174,17 +182,22 @@ const ContactPage = () => {
   };
 
   return (
-    <Page title="Contacto · Xololo" scrollingDisabled={scrollingDisabled}>
+    <Page title="Ventas / Consultoría · Xololo" scrollingDisabled={scrollingDisabled}>
       <Helmet>
-        <meta name="description" content="Escríbele a Xololo. Te asignamos un consultor que te atiende de forma personalizada." />
+        <meta name="description" content="Habla con un consultor Xololo antes de empezar: presentación, publicar un producto, configurar tu tienda o integrarte a una comunidad." />
       </Helmet>
       <LayoutSingleColumn topbar={<TopbarContainer />} footer={<FooterContainer />}>
         <div className={css.root}>
           <header className={css.header}>
-            <h1 className={css.title}>Contacto</h1>
+            <h1 className={css.title}>Ventas / Consultoría</h1>
             <p className={css.subtitle}>
-              Escríbenos y te asignamos un consultor que te ayude de forma personalizada —
-              por región, por comunidad o por el tema que te interesa.
+              Para quienes están evaluando vender en Xololo, quieren publicar su primer
+              producto, configurar su tienda o unirse a una comunidad. Te asignamos un
+              consultor por región y especialidad.
+            </p>
+            <p className={css.supportHint}>
+              ¿Ya tienes cuenta y necesitas ayuda con tu tienda, pedidos, cobros o
+              envíos? Ve a <a href="/soporte">Soporte</a>.
             </p>
           </header>
 
@@ -304,17 +317,13 @@ const ContactPage = () => {
                               value="video"
                               label="🎥 Videollamada (Meet)"
                             />
-                            <FieldCheckbox
-                              id="contact-pref-inperson"
-                              name="contactPreferences"
-                              value="inperson"
-                              label="🤝 Reunión presencial"
-                            />
                           </div>
                           <p className={css.consultantHint}>
-                            Puedes marcar una o varias. Si eliges videollamada te mandamos
-                            el link del scheduler para agendar en los horarios del consultor;
-                            para llamada o presencial el consultor te contacta directo. Es gratis.
+                            Puedes marcar una, las dos o ninguna. Si eliges videollamada te
+                            mandamos el link del scheduler para agendar en los horarios del
+                            consultor; para llamada el consultor te contacta directo. Es
+                            gratis. Si después quieren verse en persona, lo acuerdan directo
+                            con el consultor.
                           </p>
                         </div>
                       ) : null

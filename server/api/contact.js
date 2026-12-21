@@ -87,11 +87,13 @@ const sanitizeInput = body => {
   // PR 5: checkbox pre-venta. true solo si el prospecto lo marcó en el
   // form; el gate de "¿aplica?" (topic seller-prospect) corre aparte.
   const wantsConsultant = body?.wantsConsultant === true;
-  // XOLOLO 2026-12-14 — modalidades elegidas por el prospecto. Array
-  // whitelisted: call, video, inperson. Si viene cualquier otra se
-  // ignora silenciosamente. wantsConsultant queda true si hay al menos
-  // una pref (el cliente ya lo manda así, pero re-derivamos por si acaso).
-  const ALLOWED_PREFS = new Set(['call', 'video', 'inperson']);
+  // XOLOLO 2026-12-14 → 2026-12-21: modalidades elegidas por el
+  // prospecto. Array whitelisted: call, video. Si viene cualquier otra
+  // (p.ej. 'inperson', que se eliminó porque la cita presencial se
+  // acuerda tras el primer contacto con el consultor) se ignora
+  // silenciosamente. wantsConsultant queda true si hay al menos una
+  // pref (el cliente ya lo manda así, pero re-derivamos por si acaso).
+  const ALLOWED_PREFS = new Set(['call', 'video']);
   const rawPrefs = Array.isArray(body?.contactPreferences) ? body.contactPreferences : [];
   const contactPreferences = Array.from(
     new Set(rawPrefs.filter(p => typeof p === 'string' && ALLOWED_PREFS.has(p)))

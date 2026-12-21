@@ -1,11 +1,20 @@
-// XOLOLO 2026-12-11 — Xololo CRM PR 14 — página /soporte.
+// XOLOLO 2026-12-11 → 2026-12-21 — página /soporte.
 //
-// Login required. Sellers abren tickets de soporte desde aquí.
-//   - Form sencillo (topic + mensaje)
-//   - Lista de mis tickets con estado (abierto / cerrado)
+// Login required. Users ya registrados (buyers, casual_resellers, stores
+// y colaboradores) abren tickets de soporte post-venta desde aquí.
+//
+//   - Topic + mensaje (requeridos).
+//   - Estado opcional (ayuda al motor de asignación cuando no hay
+//     stickiness previa).
+//   - "¿Quieres hablar con un consultor?" — call / video (NO presencial;
+//     la cita en persona se acuerda después del primer contacto). Esto
+//     conserva las "funciones de ventas" dentro del form de soporte:
+//     un seller puede necesitar hablar con su consultor sin salirse a
+//     /contacto.
+//   - Lista de mis tickets con estado (abierto / cerrado).
 //
 // El server usa sdk.currentUser.show() para verificar email + userId.
-// Reusa la infraestructura del CRM: motor de asignación con nueva regla
+// Reusa la infraestructura del CRM: motor de asignación con regla
 // stickiness_user. El consultor que capturó al seller también lo atiende
 // aquí.
 
@@ -37,6 +46,19 @@ const TOPICS = [
   { value: 'otro', label: 'Otro' },
 ];
 
+// Mismo catálogo que /contacto. Opcional aquí — el motor de asignación
+// prefiere stickiness_user (consultor histórico del seller). Solo entra
+// como tiebreaker si el user nunca tuvo consultor y marca state.
+const MX_STATES = [
+  'Aguascalientes', 'Baja California', 'Baja California Sur', 'Campeche',
+  'Chiapas', 'Chihuahua', 'Ciudad de México', 'Coahuila', 'Colima',
+  'Durango', 'Estado de México', 'Guanajuato', 'Guerrero', 'Hidalgo',
+  'Jalisco', 'Michoacán', 'Morelos', 'Nayarit', 'Nuevo León', 'Oaxaca',
+  'Puebla', 'Querétaro', 'Quintana Roo', 'San Luis Potosí', 'Sinaloa',
+  'Sonora', 'Tabasco', 'Tamaulipas', 'Tlaxcala', 'Veracruz', 'Yucatán',
+  'Zacatecas',
+];
+
 const STATUS_LABEL = {
   open: 'Abierto',
   in_progress: 'En proceso',
@@ -64,7 +86,14 @@ const SupportPage = () => {
   const scrollingDisabled = useSelector(isScrollingDisabled);
   const currentUser = useSelector(s => s.user?.currentUser);
   const [tickets, setTickets] = useState({ loading: true, items: [], error: null });
-  const [form, setForm] = useState({ topic: 'reportar_problema', message: '' });
+  const [form, setForm] = useState({
+    topic: 'reportar_problema',
+    message: '',
+    state: '',
+    wantsConsultant: false,
+    prefCall: false,
+    prefVideo: false,
+  });
   const [sending, setSending] = useState(false);
   const [sentFolio, setSentFolio] = useState(null);
 
@@ -93,11 +122,19 @@ const SupportPage = () => {
     }
     setSending(true);
     try {
+      const contactPreferences = [];
+      if (form.wantsConsultant && form.prefCall) contactPreferences.push('call');
+      if (form.wantsConsultant && form.prefVideo) contactPreferences.push('video');
       const res = await fetch(`${apiBaseUrl()}/api/support/submit`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ topic: form.topic, message: form.message }),
+        body: JSON.stringify({
+          topic: form.topic,
+          message: form.message,
+          state: form.state || '',
+          contactPreferences,
+        }),
       });
       const data = await res.json().catch(() => ({}));
       if (!res.ok || !data?.ok) {
@@ -111,7 +148,14 @@ const SupportPage = () => {
         return;
       }
       setSentFolio(data.folio);
-      setForm({ topic: 'reportar_problema', message: '' });
+      setForm({
+        topic: 'reportar_problema',
+        message: '',
+        state: '',
+        wantsConsultant: false,
+        prefCall: false,
+        prefVideo: false,
+      });
       loadMyTickets();
     } finally {
       setSending(false);
@@ -123,14 +167,19 @@ const SupportPage = () => {
   return (
     <Page title="Soporte · Xololo" scrollingDisabled={scrollingDisabled}>
       <Helmet>
-        <meta name="description" content="Pide ayuda al equipo Xololo cuando tengas un problema con tu tienda." />
+        <meta name="description" content="Soporte Xololo para usuarios registrados: problemas con tu tienda, cobros, envíos o pedidos." />
       </Helmet>
       <LayoutSingleColumn topbar={<TopbarContainer />} footer={<FooterContainer />}>
         <div className={css.root}>
           <header className={css.header}>
             <h1 className={css.title}>Soporte Xololo</h1>
             <p className={css.subtitle}>
-              Escríbenos cuando tengas un problema con tu tienda. Un consultor Xololo te responde al correo que tienes registrado.
+              Para usuarios registrados: problemas con tu tienda, cobros, envíos o pedidos.
+              Un consultor Xololo te responde al correo que tienes registrado.
+            </p>
+            <p className={css.salesHint}>
+              ¿Estás evaluando vender en Xololo o quieres conocer la plataforma antes de
+              registrarte? Ve a <a href="/contacto">Ventas / Consultoría</a>.
             </p>
           </header>
 
@@ -138,14 +187,19 @@ const SupportPage = () => {
             <section className={css.card}>
               <h2 className={css.cardTitle}>Inicia sesión</h2>
               <p>
-                Para abrir un ticket de soporte necesitas estar dentro de Xololo. Si no tienes cuenta aún, puedes <a href="/signup">crear una</a> o escribir a <a href="mailto:hola@xololo.mx">hola@xololo.mx</a>.
+                Para abrir un ticket de soporte necesitas estar dentro de Xololo. Si aún
+                no tienes cuenta y quieres conocer Xololo, ve a{' '}
+                <a href="/contacto">Ventas / Consultoría</a>. Si ya tenías cuenta y no
+                puedes entrar, escríbenos a{' '}
+                <a href="mailto:hola@xololo.mx">hola@xololo.mx</a>.
               </p>
             </section>
           ) : sentFolio ? (
             <section className={css.card}>
               <h2 className={css.cardTitle}>¡Recibido!</h2>
               <p>
-                Guardamos tu ticket con folio <strong>{sentFolio}</strong>. Un consultor te escribirá a <strong>{currentUser.attributes?.email}</strong>.
+                Guardamos tu ticket con folio <strong>{sentFolio}</strong>. Un consultor
+                te escribirá a <strong>{currentUser.attributes?.email}</strong>.
               </p>
               <button type="button" className={css.inlineBtn} onClick={() => setSentFolio(null)}>
                 Abrir otro ticket
@@ -167,6 +221,19 @@ const SupportPage = () => {
                 </select>
               </label>
               <label className={css.label}>
+                Estado (opcional)
+                <select
+                  className={css.select}
+                  value={form.state}
+                  onChange={e => setForm({ ...form, state: e.target.value })}
+                >
+                  <option value="">Elige tu estado…</option>
+                  {MX_STATES.map(s => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </label>
+              <label className={css.label}>
                 Cuéntanos qué necesitas
                 <textarea
                   className={css.textarea}
@@ -176,6 +243,55 @@ const SupportPage = () => {
                   placeholder="Mientras más contexto nos des, mejor te ayudamos."
                 />
               </label>
+
+              {/* XOLOLO 2026-12-21 — el form de soporte conserva las
+                 "funciones de ventas": seller puede pedir contacto
+                 directo con consultor por llamada o videollamada. La
+                 cita presencial se acuerda después del primer contacto
+                 con el consultor, no desde aquí. */}
+              <div className={css.consultantBlock}>
+                <label className={css.checkboxRow}>
+                  <input
+                    type="checkbox"
+                    checked={form.wantsConsultant}
+                    onChange={e =>
+                      setForm({
+                        ...form,
+                        wantsConsultant: e.target.checked,
+                        // Al desactivar, limpia también las modalidades.
+                        prefCall: e.target.checked ? form.prefCall : false,
+                        prefVideo: e.target.checked ? form.prefVideo : false,
+                      })
+                    }
+                  />
+                  <span>¿Quieres que un consultor Xololo te contacte directo?</span>
+                </label>
+                {form.wantsConsultant ? (
+                  <div className={css.prefsGrid}>
+                    <label className={css.checkboxRow}>
+                      <input
+                        type="checkbox"
+                        checked={form.prefCall}
+                        onChange={e => setForm({ ...form, prefCall: e.target.checked })}
+                      />
+                      <span>📞 Llamada telefónica</span>
+                    </label>
+                    <label className={css.checkboxRow}>
+                      <input
+                        type="checkbox"
+                        checked={form.prefVideo}
+                        onChange={e => setForm({ ...form, prefVideo: e.target.checked })}
+                      />
+                      <span>🎥 Videollamada (Meet)</span>
+                    </label>
+                    <p className={css.hint}>
+                      Marca una o las dos. Es gratis. Si eligen verse en persona, lo
+                      acuerdan directo con el consultor después del primer contacto.
+                    </p>
+                  </div>
+                ) : null}
+              </div>
+
               <div className={css.actions}>
                 <button type="button" className={css.primaryBtn} onClick={submit} disabled={sending}>
                   {sending ? 'Enviando…' : 'Enviar ticket'}

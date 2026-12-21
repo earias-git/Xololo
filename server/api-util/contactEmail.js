@@ -59,13 +59,16 @@ const buildAcademyBlock = ({ academyVideo }) => {
 //  · ticket.token existe
 //
 // Si el prospecto eligió videollamada, va un CTA al scheduler propio.
-// Si eligió llamada o presencial, va un aviso que el consultor lo
-// contactará por esa vía (sin CTA). Si eligió varias, van todos los
-// bloques que apliquen.
+// Si eligió llamada, va un aviso que el consultor lo contactará por
+// esa vía (sin CTA). Si eligió varias, van todos los bloques que apliquen.
+//
+// XOLOLO 2026-12-21 — se eliminó 'inperson' (reunión presencial). La
+// cita presencial se acuerda después del primer contacto con el
+// consultor, no desde el form. Tickets antiguos con pref 'inperson' se
+// renderizan como "Contacto directo" al filtrarlos aquí.
 const PREF_LABELS = {
   call: 'Llamada telefónica',
   video: 'Videollamada',
-  inperson: 'Reunión presencial',
 };
 
 const buildCalendlyBlock = ({ ticket }) => {

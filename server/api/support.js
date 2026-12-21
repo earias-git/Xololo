@@ -89,6 +89,16 @@ const submit = async (req, res) => {
       160
     );
 
+    // XOLOLO 2026-12-21 — el form de soporte mantiene las "funciones
+    // de ventas": el seller puede pedir que un consultor lo contacte
+    // por llamada o videollamada. Whitelisteamos aquí (sin 'inperson').
+    // El state, communityHint y phone opcional llegan del propio form.
+    const ALLOWED_PREFS = new Set(['call', 'video']);
+    const rawPrefs = Array.isArray(b.contactPreferences) ? b.contactPreferences : [];
+    const contactPreferences = Array.from(
+      new Set(rawPrefs.filter(p => typeof p === 'string' && ALLOWED_PREFS.has(p)))
+    );
+
     const now = new Date().toISOString();
     const ticket = {
       id: genId(),
@@ -108,6 +118,7 @@ const submit = async (req, res) => {
         topic,
         communityHint: trim(b.communityHint, 40) || null,
         wantsConsultant: true,
+        contactPreferences,
       },
       message,
       assignedTo: null,
