@@ -103,7 +103,16 @@ const stateInList = (list, state) => {
 const chooseByHistory = async (ticket, pool) => {
   const email = ticket?.requester?.email;
   if (!email) return null;
-  const previous = await listTicketsByRequesterEmail(email);
+  let previous;
+  try {
+    previous = await listTicketsByRequesterEmail(email);
+  } catch (e) {
+    // Silent-fail: si R2 no responde, dejamos que las reglas
+    // siguientes (state, community, topic, fallback) corran.
+    // eslint-disable-next-line no-console
+    console.warn('[contactAssignment.chooseByHistory]', e?.message);
+    return null;
+  }
   // Excluye el ticket actual (si ya está indexado, por race condition).
   const priors = previous.filter(p => p.id !== ticket.id && p.assignedTo?.userId);
   if (!priors.length) return null;
@@ -188,33 +197,43 @@ const chooseConsultantForTicket = async (ticket, { poolOverride } = {}) => {
   const pool = poolOverride || (await listConsultants({ onlyActive: true }));
   if (!pool.length) return { consultant: null, reason: 'no_active_consultants' };
 
-  // XOLOLO 2026-12-15 — PR 16b: regla 0 — asignación explícita seller→consultor.
-  // Si el ticket trae linkedSeller y ese seller tiene consultor asignado
-  // en metadata.xololoConsultant, respetamos. Es más fuerte que stickiness
-  // (que solo mira tickets previos). Permite que super admin override
-  // manualmente desde /ops/users/:userId.
-  const sellerUserId = ticket?.linkedSeller?.userId || ticket?.requester?.userId;
-  if (sellerUserId) {
-    try {
-      const { getAssignedConsultant } = require('./sellerConsultantAssignment');
-      const explicit = await getAssignedConsultant(sellerUserId);
-      if (explicit?.userId) {
-        const match = pool.find(c => c.userId === explicit.userId);
-        if (match) return { consultant: match, reason: 'explicit_portfolio' };
+  // XOLOLO 2026-12-21 — bug fix CRM recurrente: las reglas de stickiness
+  // (regla 0 explicit_portfolio y regla 1 stickiness_user) SOLO aplican
+  // cuando el ticket viene de un canal de SELLER AUTENTICADO (/soporte,
+  // source='seller_support'). Para tickets de `/contacto` (lead nuevo,
+  // source='web_form') SIEMPRE debe ganar la geografía/especialidad,
+  // aunque el email coincida con un user o seller existente. Un prospect
+  // escribiendo a /contacto es un lead nuevo; NO debe cortocircuitarse al
+  // consultor histórico. Si el email era seller y ya había consultor,
+  // esa relación se honra desde /soporte, no desde /contacto.
+  const source = ticket?.source || 'web_form';
+  const isSupportChannel = source === 'seller_support';
+
+  if (isSupportChannel) {
+    // Regla 0 — asignación explícita seller→consultor (PR 16b).
+    const sellerUserId = ticket?.linkedSeller?.userId || ticket?.requester?.userId;
+    if (sellerUserId) {
+      try {
+        const { getAssignedConsultant } = require('./sellerConsultantAssignment');
+        const explicit = await getAssignedConsultant(sellerUserId);
+        if (explicit?.userId) {
+          const match = pool.find(c => c.userId === explicit.userId);
+          if (match) return { consultant: match, reason: 'explicit_portfolio' };
+        }
+      } catch (e) {
+        // eslint-disable-next-line no-console
+        console.warn('[contactAssignment.explicit]', e?.message);
       }
-    } catch (e) {
-      // eslint-disable-next-line no-console
-      console.warn('[contactAssignment.explicit]', e?.message);
     }
+
+    // Regla 1 — stickiness por userId Sharetribe (PR 14).
+    const byUserId = await chooseByUserId(ticket, pool);
+    if (byUserId) return { consultant: byUserId, reason: 'stickiness_user' };
+
+    // Regla 2 — history por email del requester (prior tickets).
+    const byHistory = await chooseByHistory(ticket, pool);
+    if (byHistory) return { consultant: byHistory, reason: 'history' };
   }
-
-  // PR 14: regla 1 — stickiness por userId Sharetribe (último consultor
-  // que atendió al mismo user).
-  const byUserId = await chooseByUserId(ticket, pool);
-  if (byUserId) return { consultant: byUserId, reason: 'stickiness_user' };
-
-  const byHistory = await chooseByHistory(ticket, pool);
-  if (byHistory) return { consultant: byHistory, reason: 'history' };
 
   const byCommunity = chooseByCommunity(ticket, pool);
   if (byCommunity) return { consultant: byCommunity, reason: 'community' };
