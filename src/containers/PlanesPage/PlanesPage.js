@@ -548,6 +548,25 @@ const PlanesPageComponent = () => {
             Empresarial.
           </p>
 
+          {/* XOLOLO 2026-12-21 — CTA a /contacto (Ventas / Consultoría).
+             Para quienes están evaluando el plan pero antes quieren
+             hablar con un consultor. Si ya es cliente, el footer
+             dirige a /soporte. */}
+          <section className={css.salesCta}>
+            <div className={css.salesCtaInner}>
+              <div>
+                <h3 className={css.salesCtaTitle}>¿Dudas antes de elegir plan?</h3>
+                <p className={css.salesCtaBody}>
+                  Habla con un consultor Xololo. Te explica cada plan, calcula tu caso y te
+                  ayuda a decidir — sin compromiso, en llamada o videollamada.
+                </p>
+              </div>
+              <a href="/contacto" className={css.salesCtaBtn}>
+                Contactar ventas
+              </a>
+            </div>
+          </section>
+
           <section className={css.faq}>
             <h2 className={css.faqTitle}>Preguntas frecuentes</h2>
 

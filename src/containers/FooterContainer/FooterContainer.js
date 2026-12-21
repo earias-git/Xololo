@@ -1,4 +1,5 @@
 import React from 'react';
+import { useSelector } from 'react-redux';
 import { useConfiguration } from '../../context/configurationContext';
 import loadable from '@loadable/component';
 
@@ -18,45 +19,59 @@ const XOLOLO_SUPPORT_EMAIL = 'soporte@xololo.mx';
 const XOLOLO_WHATSAPP_RAW = '+52 00 0000 0000';
 const WHATSAPP_HREF = `https://wa.me/${XOLOLO_WHATSAPP_RAW.replace(/\D/g, '')}`;
 
-const XololoContactBand = () => (
-  <div
-    style={{
-      borderTop: '1px solid rgba(255,255,255,0.08)',
-      background: '#0f172a',
-      color: '#e2e8f0',
-      padding: '14px 24px',
-      fontSize: 14,
-      lineHeight: 1.4,
-      display: 'flex',
-      flexWrap: 'wrap',
-      gap: 18,
-      justifyContent: 'center',
-      textAlign: 'center',
-    }}
-  >
-    <span style={{ fontWeight: 600 }}>¿Necesitas ayuda de Xololo?</span>
-    <a
-      href={`mailto:${XOLOLO_SUPPORT_EMAIL}`}
-      style={{ color: '#e2e8f0', textDecoration: 'underline' }}
+// XOLOLO 2026-12-21 — el link del footer depende de la sesión:
+//   · usuario logueado  → Soporte (/soporte) — ya es cliente, asume
+//     que su duda es post-venta sobre su cuenta/tienda/pedidos.
+//   · visitante anónimo → Ventas (/contacto) — es prospecto, lo
+//     mandamos al form de Ventas / Consultoría.
+// Si el visitante anónimo realmente tenía problemas de acceso, en la
+// propia SupportPage hay un fallback que explica el flujo.
+const XololoContactBand = () => {
+  const isLoggedIn = useSelector(
+    state => !!state?.user?.currentUser?.id?.uuid
+  );
+  const helpHref = isLoggedIn ? '/soporte' : '/contacto';
+  const helpLabel = isLoggedIn ? 'Soporte' : 'Ventas';
+  return (
+    <div
+      style={{
+        borderTop: '1px solid rgba(255,255,255,0.08)',
+        background: '#0f172a',
+        color: '#e2e8f0',
+        padding: '14px 24px',
+        fontSize: 14,
+        lineHeight: 1.4,
+        display: 'flex',
+        flexWrap: 'wrap',
+        gap: 18,
+        justifyContent: 'center',
+        textAlign: 'center',
+      }}
     >
-      {XOLOLO_SUPPORT_EMAIL}
-    </a>
-    <a
-      href={WHATSAPP_HREF}
-      target="_blank"
-      rel="noopener noreferrer"
-      style={{ color: '#e2e8f0', textDecoration: 'underline' }}
-    >
-      WhatsApp Xololo (soporte y ventas): {XOLOLO_WHATSAPP_RAW}
-    </a>
-    <a href="/contacto" style={{ color: '#e2e8f0', textDecoration: 'underline' }}>
-      Contacto
-    </a>
-    <a href="/nosotros" style={{ color: '#e2e8f0', textDecoration: 'underline' }}>
-      Nosotros
-    </a>
-  </div>
-);
+      <span style={{ fontWeight: 600 }}>¿Necesitas ayuda de Xololo?</span>
+      <a
+        href={`mailto:${XOLOLO_SUPPORT_EMAIL}`}
+        style={{ color: '#e2e8f0', textDecoration: 'underline' }}
+      >
+        {XOLOLO_SUPPORT_EMAIL}
+      </a>
+      <a
+        href={WHATSAPP_HREF}
+        target="_blank"
+        rel="noopener noreferrer"
+        style={{ color: '#e2e8f0', textDecoration: 'underline' }}
+      >
+        WhatsApp Xololo (soporte y ventas): {XOLOLO_WHATSAPP_RAW}
+      </a>
+      <a href={helpHref} style={{ color: '#e2e8f0', textDecoration: 'underline' }}>
+        {helpLabel}
+      </a>
+      <a href="/nosotros" style={{ color: '#e2e8f0', textDecoration: 'underline' }}>
+        Nosotros
+      </a>
+    </div>
+  );
+};
 
 const FooterComponent = () => {
   const { footer = {}, topbar } = useConfiguration();
