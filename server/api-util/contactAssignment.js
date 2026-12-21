@@ -46,6 +46,60 @@ const {
 const byEmail = (a, b) =>
   String(a.email || '').localeCompare(String(b.email || ''), 'es', { sensitivity: 'base' });
 
+// XOLOLO 2026-12-21 — Bug recurrente CRM autoasignación: el match de
+// estado era exact-match (`includes()`), así que un consultor con
+// "Queretaro" sin acento no matcheaba contra un ticket "Querétaro"
+// (y viceversa). Lo mismo pasaba con abreviaturas como "Qro" / "CDMX".
+//
+// Fix: normalizar ambos lados antes de comparar:
+//   1. Trim + lowercase.
+//   2. Quitar acentos (NFD).
+//   3. Expandir aliases comunes a su nombre canónico SAT.
+//
+// Nota: cualquier otro match por string (community, topic) también se
+// normaliza aquí para que no se repita el bug fuera de state.
+const stripAccents = s =>
+  String(s || '')
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '');
+const normKey = s => stripAccents(String(s || '').trim().toLowerCase());
+
+// Aliases comunes → nombre canónico (case/accent insensitive). Las claves
+// ya están normalizadas (lowercase, sin acentos). LOCKED-light: agregar
+// más a medida que OPS reporte usuarios que los escriban distinto.
+const STATE_ALIASES = {
+  qro: 'queretaro',
+  queretaro: 'queretaro',
+  cdmx: 'ciudad de mexico',
+  'df': 'ciudad de mexico',
+  edomex: 'estado de mexico',
+  'edo mex': 'estado de mexico',
+  'edo. mex.': 'estado de mexico',
+  'edo. mex': 'estado de mexico',
+  'estado de mexico': 'estado de mexico',
+  bcs: 'baja california sur',
+  bc: 'baja california',
+  slp: 'san luis potosi',
+  nl: 'nuevo leon',
+  qroo: 'quintana roo',
+  'qroo.': 'quintana roo',
+};
+
+const normalizeState = raw => {
+  const k = normKey(raw);
+  if (!k) return '';
+  return STATE_ALIASES[k] || k;
+};
+
+const stateMatches = (stateA, stateB) =>
+  !!stateA && !!stateB && normalizeState(stateA) === normalizeState(stateB);
+
+const stateInList = (list, state) => {
+  if (!Array.isArray(list) || list.length === 0 || !state) return false;
+  const want = normalizeState(state);
+  return list.some(s => normalizeState(s) === want);
+};
+
 const chooseByHistory = async (ticket, pool) => {
   const email = ticket?.requester?.email;
   if (!email) return null;
@@ -83,12 +137,12 @@ const chooseByUserId = async (ticket, pool) => {
 };
 
 const chooseByCommunity = (ticket, pool) => {
-  const hint = String(ticket?.context?.communityHint || '').trim().toLowerCase();
+  const hint = normKey(ticket?.context?.communityHint);
   if (!hint) return null;
   const matches = pool
     .filter(c =>
       Array.isArray(c.specialties?.communities) &&
-      c.specialties.communities.some(v => String(v).toLowerCase() === hint)
+      c.specialties.communities.some(v => normKey(v) === hint)
     )
     .sort(byEmail);
   return matches[0] || null;
@@ -98,16 +152,20 @@ const chooseByState = (ticket, pool) => {
   const state = String(ticket?.context?.state || '').trim();
   if (!state) return null;
   const matches = pool
-    .filter(c => Array.isArray(c.specialties?.states) && c.specialties.states.includes(state))
+    .filter(c => stateInList(c.specialties?.states, state))
     .sort(byEmail);
   return matches[0] || null;
 };
 
 const chooseByTopic = (ticket, pool) => {
-  const topic = String(ticket?.context?.topic || '').trim();
+  const topic = normKey(ticket?.context?.topic);
   if (!topic) return null;
   const matches = pool
-    .filter(c => Array.isArray(c.specialties?.topics) && c.specialties.topics.includes(topic))
+    .filter(
+      c =>
+        Array.isArray(c.specialties?.topics) &&
+        c.specialties.topics.some(t => normKey(t) === topic)
+    )
     .sort(byEmail);
   return matches[0] || null;
 };
@@ -196,4 +254,9 @@ const buildAssignedTo = ({ consultant, reason }) => {
 module.exports = {
   chooseConsultantForTicket,
   buildAssignedTo,
+  // Expuestos para tests + diag CRM.
+  normalizeState,
+  stateMatches,
+  stateInList,
+  STATE_ALIASES,
 };
