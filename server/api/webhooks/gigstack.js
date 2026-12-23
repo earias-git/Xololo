@@ -20,9 +20,11 @@ const {
   parseGigstackEvent,
 } = require('../../api-util/billing/gigstackWebhook');
 const { markIssuerSatReady } = require('../../api-util/fiscalOnboarding');
+const { markReceiptStamped } = require('../../api-util/orderReceipts');
 
 const HANDLERS = {
   'teams.sat.completed': event => markIssuerSatReady({ isdk: getIntegrationSdk(), event }),
+  'receipt.completed': event => markReceiptStamped({ isdk: getIntegrationSdk(), event }),
 };
 
 const expectedLivemode = () =>

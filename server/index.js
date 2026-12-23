@@ -448,6 +448,17 @@ const server = app.listen(PORT, () => {
       console.error('[xololo] verified-badge-sync job failed to start:', e.message); // eslint-disable-line no-console
     }
 
+    // XOLOLO 2026-12-23 — autofactura: recibos al pagar y cierre al
+    // cancelar. Se apaga solo si el PAC no está configurado. Solo en
+    // producción: en dev escribiría metadata en pedidos reales.
+    try {
+      // eslint-disable-next-line global-require
+      const cfdiReceipts = require('./jobs/cfdi-receipts');
+      cfdiReceipts.start();
+    } catch (e) {
+      console.error('[xololo] cfdi-receipts job failed to start:', e.message); // eslint-disable-line no-console
+    }
+
     // XOLOLO 2026-12-15 — PR 16c: digest semanal al consultor (lunes 8am CDMX).
     // Gated por env CONSULTANT_WEEKLY_DIGEST_ENABLED=true dentro del job.
     try {

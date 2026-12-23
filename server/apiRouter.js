@@ -104,6 +104,7 @@ const stripeBillingWebhook = require('./api/webhooks/stripe-billing');
 const skydropxWebhook = require('./api/webhooks/skydropx');
 const gigstackWebhook = require('./api/webhooks/gigstack');
 const orderSurvey = require('./api/order-survey');
+const orderInvoice = require('./api/order-invoice');
 const postalCode = require('./api/postal-code');
 const sellerAnalytics = require('./api/seller-analytics');
 const sellerAnalyticsExport = require('./api/seller-analytics-export');
@@ -1317,6 +1318,9 @@ router.post(
 // comentario opcional, o "Algo mal" abre disputa) y persiste
 // xololoAcceptanceProof en la tx.
 router.post('/order-survey', bodyParser.json(), orderSurvey);
+
+// XOLOLO: factura del pedido (autofactura con el RFC del Negocio, PAC Gigstack).
+router.post('/order-invoice/:txId', orderInvoice);
 
 // XOLOLO: proxy a SEPOMEX para autocompletar estado/ciudad/colonias
 // desde el CP en el checkout. Público; caché in-memory 24h.

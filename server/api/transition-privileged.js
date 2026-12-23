@@ -17,6 +17,9 @@ const {
   fetchCommission,
 } = require('../api-util/sdk');
 const { sendShippingCoordinationMessage } = require('../api-util/shippingCoordinationMessage');
+const { getIntegrationSdk } = require('../api-util/integrationSdk');
+const { getPacClient, isPacConfigured } = require('../api-util/billing');
+const { ensureReceiptForTransaction } = require('../api-util/orderReceipts');
 
 const { Money } = sharetribeSdk.types;
 
@@ -34,9 +37,13 @@ const getListingAuthorPublicData = transactionShowAPIData => {
   const { data, included } = transactionShowAPIData || {};
   if (!data || !included) return null;
   const listingRef = data.relationships?.listing?.data;
-  const listingEntity = included.find(i => i.type === 'listing' && i.id?.uuid === listingRef?.id?.uuid);
+  const listingEntity = included.find(
+    i => i.type === 'listing' && i.id?.uuid === listingRef?.id?.uuid
+  );
   const authorRef = listingEntity?.relationships?.author?.data;
-  const authorEntity = authorRef ? included.find(i => i.type === 'user' && i.id?.uuid === authorRef.id?.uuid) : null;
+  const authorEntity = authorRef
+    ? included.find(i => i.type === 'user' && i.id?.uuid === authorRef.id?.uuid)
+    : null;
   return authorEntity?.attributes?.profile?.publicData || null;
 };
 
@@ -207,6 +214,21 @@ module.exports = (req, res) => {
             }
           } catch (_e) {
             // Nada: nunca romper la respuesta por este mensaje opcional.
+          }
+          // XOLOLO 2026-12-23 — recibo de autofactura con el RFC del
+          // Negocio. Fire-and-forget; el job cfdi-receipts es el respaldo.
+          if (isPacConfigured()) {
+            const txUuid = apiResponse?.data?.data?.id?.uuid;
+            if (txUuid) {
+              ensureReceiptForTransaction({
+                isdk: getIntegrationSdk(),
+                pac: getPacClient(),
+                txId: txUuid,
+              }).catch(e => {
+                // eslint-disable-next-line no-console
+                console.warn('[transition-privileged] recibo CFDI', e?.code, e?.message);
+              });
+            }
           }
         }
         return apiResponse;

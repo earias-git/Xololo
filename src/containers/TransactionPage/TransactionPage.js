@@ -75,6 +75,7 @@ import RequestChangesModal from './RequestChangesModal/RequestChangesModal';
 import MakeCounterOfferModal from './MakeCounterOfferModal/MakeCounterOfferModal';
 import SendMessageForm from './SendMessageForm/SendMessageForm';
 import TransactionPanel from './TransactionPanel/TransactionPanel';
+import OrderInvoicePanel from './OrderInvoicePanel/OrderInvoicePanel';
 
 import {
   makeTransition,
@@ -1089,6 +1090,10 @@ export const TransactionPageComponent = props => {
                   <PostDeliverySurvey transactionId={transaction.id.uuid} />
                 ) : null;
               })()}
+            {/* XOLOLO: factura del pedido con el RFC del Negocio (autofactura). */}
+            {isCustomerRole && isDataAvailable ? (
+              <OrderInvoicePanel transaction={transaction} />
+            ) : null}
             {panel}
           </div>
           <ReviewModal
