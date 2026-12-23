@@ -44,9 +44,9 @@ const { getIntegrationSdk } = require('../../api-util/integrationSdk');
 const { sendEventNotifications } = require('../../api-util/notifications');
 const { fulfillPublicShippingGuide } = require('../../api-util/publicShippingFulfill');
 // XOLOLO ADR-013 PR C — registrar comisiones al consultor al cobrar.
-const {
-  recordCommissionsForInvoice,
-} = require('../../api-util/commissionsRecorder');
+const { recordCommissionsForInvoice } = require('../../api-util/commissionsRecorder');
+const { getPacClient, isPacConfigured } = require('../../api-util/billing');
+const { issueSubscriptionCfdi } = require('../../api-util/xololoIssuer');
 
 const WEBHOOK_SECRET = process.env.STRIPE_BILLING_WEBHOOK_SECRET;
 
@@ -174,7 +174,12 @@ module.exports = async (req, res) => {
       if (!invoice.subscription) {
         return res
           .status(200)
-          .json({ ok: true, processed: false, reason: 'not_subscription_invoice', type: event.type });
+          .json({
+            ok: true,
+            processed: false,
+            reason: 'not_subscription_invoice',
+            type: event.type,
+          });
       }
       let recorderResult = null;
       try {
@@ -194,13 +199,30 @@ module.exports = async (req, res) => {
           // cobro. Idempotente con el customer.subscription.updated que
           // Stripe suele disparar junto con invoice.paid.
           await syncSubscriptionMetadata({ isdk, sellerId, subscription });
+          // XOLOLO 2026-12-23 — CFDI de Xololo al Negocio por el cobro.
+          // Idempotente por factura de Stripe (invoice.paid e
+          // invoice.payment_succeeded llegan juntos).
+          if (isPacConfigured()) {
+            try {
+              await issueSubscriptionCfdi({
+                isdk,
+                pac: getPacClient(),
+                sellerId,
+                stripeInvoice: fullInvoice,
+              });
+            } catch (e) {
+              // eslint-disable-next-line no-console
+              console.warn(
+                '[stripe-billing invoice.paid] CFDI suscripción falló:',
+                e?.code,
+                e?.message
+              );
+            }
+          }
         }
       } catch (e) {
         // eslint-disable-next-line no-console
-        console.warn(
-          '[stripe-billing invoice.paid] recorder falló:',
-          e?.message || e
-        );
+        console.warn('[stripe-billing invoice.paid] recorder falló:', e?.message || e);
       }
       return res.status(200).json({
         ok: true,

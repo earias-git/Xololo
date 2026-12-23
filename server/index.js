@@ -458,6 +458,14 @@ const server = app.listen(PORT, () => {
     } catch (e) {
       console.error('[xololo] cfdi-receipts job failed to start:', e.message); // eslint-disable-line no-console
     }
+    // XOLOLO 2026-12-23 — CFDI mensual de cargos de Xololo a cada Negocio.
+    try {
+      // eslint-disable-next-line global-require
+      const xololoFeeInvoices = require('./jobs/xololo-fee-invoices');
+      xololoFeeInvoices.start();
+    } catch (e) {
+      console.error('[xololo] xololo-fee-invoices job failed to start:', e.message); // eslint-disable-line no-console
+    }
 
     // XOLOLO 2026-12-15 — PR 16c: digest semanal al consultor (lunes 8am CDMX).
     // Gated por env CONSULTANT_WEEKLY_DIGEST_ENABLED=true dentro del job.

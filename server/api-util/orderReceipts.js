@@ -20,9 +20,11 @@
 //   - Productos/servicios del pedido (precio con IVA incluido, como en
 //     todo Xololo) con el IVA de su anuncio: 16% por default o la
 //     clasificación especial aprobada por OPS (gate #39).
-//   - Envío solo si lo cobra el propio Negocio (entrega local, flete,
-//     tarifa fija) y la recolección con costo. La paquetería Skydropx es
-//     pass-through y el seguro de envío es de Xololo: no entran.
+//   - El Negocio factura al Cliente el 100% del carrito (decisión earias
+//     2026-12-23): productos, envío de cualquier método (incluida la
+//     paquetería Skydropx), seguro de envío y recolección con costo. La
+//     guía y el seguro que Xololo le provee al Negocio se los factura
+//     Xololo aparte (xololoIssuer.js).
 //   - Forma de pago 31 "Intermediario pagos": el Cliente pagó a través
 //     de la plataforma.
 //   - Clave SAT genérica 01010101 mientras los anuncios no capturen la suya.
@@ -33,6 +35,7 @@ const CFDI_KEY = 'xololoCfdi';
 const PAYMENT_FORM_INTERMEDIARY = '31';
 const GENERIC_PRODUCT_KEY = '01010101';
 const DELIVERY_PRODUCT_KEY = '78102203';
+const CARGO_INSURANCE_PRODUCT_KEY = '84131504';
 
 const TRANSITION_PAID = 'transition/confirm-payment';
 const CANCEL_TRANSITIONS = new Set([
@@ -48,8 +51,6 @@ const SALE_UNITS = {
   'line-item/night': { unitKey: 'E48', unitName: 'Unidad de servicio' },
   'line-item/hour': { unitKey: 'E48', unitName: 'Unidad de servicio' },
 };
-
-const SELLER_SHIPPING_MODES = new Set(['localDelivery', 'freight', 'flat']);
 
 // Réplica server-side de src/util/xololoTaxClassification.js (ESM, no se
 // puede require aquí). La prueba de paridad en orderReceipts.test.js
@@ -106,7 +107,6 @@ const buildReceiptItems = ({
   primaryListing,
   cartItems = [],
   listingsById = {},
-  shippingMode,
   sellerRegimen,
 }) => {
   const lines = (lineItems || []).filter(isForCustomer);
@@ -146,24 +146,25 @@ const buildReceiptItems = ({
     first.unitPrice = Math.round((net / first.quantity) * 100) / 100;
   }
 
-  const addService = (description, subunits) =>
+  const addService = (description, subunits, productKey) =>
     items.push({
       description,
       quantity: 1,
       unitPrice: pesos(subunits),
-      productKey: DELIVERY_PRODUCT_KEY,
+      productKey,
       unitKey: 'E48',
       unitName: 'Unidad de servicio',
       taxes: ivaTaxes('16%'),
     });
 
+  const SERVICE_LINES = {
+    'line-item/shipping-fee': ['Envío', DELIVERY_PRODUCT_KEY],
+    'line-item/pickup-fee': ['Recolección', DELIVERY_PRODUCT_KEY],
+    'line-item/shipping-insurance': ['Seguro de envío', CARGO_INSURANCE_PRODUCT_KEY],
+  };
   lines.forEach(li => {
-    if (li.code === 'line-item/shipping-fee' && SELLER_SHIPPING_MODES.has(shippingMode)) {
-      addService('Envío', amountOf(li.lineTotal || li.unitPrice));
-    }
-    if (li.code === 'line-item/pickup-fee') {
-      addService('Recolección', amountOf(li.lineTotal || li.unitPrice));
-    }
+    const service = SERVICE_LINES[li.code];
+    if (service) addService(service[0], amountOf(li.lineTotal || li.unitPrice), service[1]);
   });
 
   return items.filter(it => it.unitPrice > 0);
@@ -239,7 +240,6 @@ const buildItemsForTx = async ({ isdk, tx, listing, sellerRegimen }) => {
     primaryListing: listing,
     cartItems,
     listingsById,
-    shippingMode: protectedData.xololoShipping?.mode,
     sellerRegimen,
   });
 };

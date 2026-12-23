@@ -70,7 +70,7 @@ describe('resolveListingIvaMode', () => {
 });
 
 describe('buildReceiptItems', () => {
-  test('producto + extras del carrito con su IVA, sin comisiones ni paquetería', () => {
+  test('100% del carrito: productos con su IVA + paquetería + seguro, sin comisiones', () => {
     const items = buildReceiptItems({
       lineItems: [
         li('line-item/item', 11600, 2),
@@ -86,9 +86,18 @@ describe('buildReceiptItems', () => {
           taxClassification: { code: 'tasa_cero_2a_i_i', reviewStatus: 'approved' },
         }),
       },
-      shippingMode: 'carrier',
     });
-    expect(items).toEqual([
+    expect(items).toHaveLength(4);
+    expect(items.slice(2)).toEqual([
+      expect.objectContaining({ description: 'Envío', unitPrice: 150, productKey: '78102203' }),
+      expect.objectContaining({
+        description: 'Seguro de envío',
+        unitPrice: 25,
+        productKey: '84131504',
+        taxes: [{ type: 'IVA', rate: 0.16, inclusive: true }],
+      }),
+    ]);
+    expect(items.slice(0, 2)).toEqual([
       {
         description: 'Pan de masa madre',
         quantity: 2,
@@ -106,11 +115,10 @@ describe('buildReceiptItems', () => {
     ]);
   });
 
-  test('envío del propio Negocio (entrega local) sí entra', () => {
+  test('envío de entrega local también entra', () => {
     const items = buildReceiptItems({
       lineItems: [li('line-item/item', 10000), li('line-item/shipping-fee', 8000)],
       primaryListing: listing('Mesa'),
-      shippingMode: 'localDelivery',
     });
     expect(items[1]).toMatchObject({
       description: 'Envío',

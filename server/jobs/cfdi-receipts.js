@@ -16,6 +16,7 @@ const {
   ensureReceiptForTransaction,
   handleTransactionCanceled,
 } = require('../api-util/orderReceipts');
+const { flagFeeCreditNoteOnCancel } = require('../api-util/xololoIssuer');
 
 const RUN_EVERY_MS = 5 * 60 * 1000;
 const LOOKBACK_MS = 24 * 60 * 60 * 1000;
@@ -34,6 +35,7 @@ const processEvent = async ({ isdk, pac, event }) => {
   }
   if (CANCEL_TRANSITIONS.has(lastTransition)) {
     await handleTransactionCanceled({ isdk, pac, txId });
+    await flagFeeCreditNoteOnCancel({ isdk, txId });
     return 'canceled';
   }
   return 'skipped';
