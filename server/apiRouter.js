@@ -101,6 +101,7 @@ const eventCheckIn = require('./api/event-check-in');
 const sellerHasListings = require('./api/seller-has-listings');
 const stripeBillingWebhook = require('./api/webhooks/stripe-billing');
 const skydropxWebhook = require('./api/webhooks/skydropx');
+const gigstackWebhook = require('./api/webhooks/gigstack');
 const orderSurvey = require('./api/order-survey');
 const postalCode = require('./api/postal-code');
 const sellerAnalytics = require('./api/seller-analytics');
@@ -1294,6 +1295,14 @@ router.post(
   '/webhooks/skydropx',
   bodyParser.raw({ type: 'application/json', limit: '1mb' }),
   skydropxWebhook
+);
+
+// XOLOLO: webhook receiver de Gigstack (PAC/CFDI). Body RAW para
+// verificar Webhook-Signature (HMAC-SHA256). Ver server/api/webhooks/gigstack.js.
+router.post(
+  '/webhooks/gigstack',
+  bodyParser.raw({ type: 'application/json', limit: '1mb' }),
+  gigstackWebhook
 );
 
 // XOLOLO: encuesta post-entrega del buyer (D.8). Sólo el customer

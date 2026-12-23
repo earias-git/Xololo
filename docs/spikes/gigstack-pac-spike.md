@@ -14,7 +14,7 @@
 - [ ] 2. **2 CSDs de prueba** del SAT, uno para simular `Xololo Technologies` (PM) y otro para simular `Seller demo` (PF). El SAT los expide gratis para ambiente de pruebas. Alternativa: usar los CSDs que proporciona el propio Gigstack si los tiene.
 - [ ] 3. **Extra `Connect` habilitado en sandbox**. Sin Connect no se puede probar multi-RFC.
 - [ ] 4. **Extra `Self-invoice portal` habilitado**. Sin esto no se prueba autofactura de buyers.
-- [ ] 5. **Token API del sandbox** guardado en `.env` local: `GIGSTACK_API_KEY_TEST=...`, `GIGSTACK_BASE_URL=...`.
+- [ ] 5. **Token API del sandbox** guardado en `.env` local: `PAC_PROVIDER=gigstack`, `GIGSTACK_API_KEY=...` (la llave define test vs live), `GIGSTACK_WEBHOOK_SECRET=whsec_...`.
 - [ ] 6. Postman collection o Insomnia con los endpoints principales.
 
 Si cualquier bloqueador falla → **parar el spike**, reportar y reconsiderar.

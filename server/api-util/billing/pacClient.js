@@ -1,132 +1,84 @@
-// XOLOLO 2026-12-16 — Interfaz abstracta PAC (Proveedor Autorizado de
-// Certificación CFDI). Diseñada para hacer el switch entre Gigstack,
-// Facturapi, SW Sapien, etc. sin tocar el código que la consume.
+// XOLOLO 2026-12-23 — Interfaz abstracta PAC (Proveedor Autorizado de
+// Certificación CFDI). El código de Xololo consume SOLO esta interfaz
+// (vía billing/index.js#getPacClient) para poder cambiar de PAC sin
+// tocar checkout, jobs ni webhooks.
 //
-// Durante el spike Gigstack esta interfaz queda sin implementar; apenas
-// expone los métodos canónicos que el motor de retenciones
-// (src/util/withholdings.js) y el checkout eventualmente necesitarán.
+// Modelo (Gigstack Connect, 2026-12-23):
+//   - Cada Negocio con RFC es un "emisor" (issuer) hijo de la cuenta
+//     maestra de Xololo. Los métodos que operan sobre un emisor reciben
+//     `issuerId`; omitirlo = cuenta maestra (Xololo como emisor).
+//   - El CSD/manifiesto del Negocio NUNCA pasa por nuestros servidores:
+//     el Negocio lo sube en un link de alta alojado por el PAC.
+//   - Autofactura del Cliente = "recibo": el Cliente captura sus datos
+//     fiscales en el portal del PAC y se timbra con el RFC del Negocio.
 //
-// Decisión del PAC: ver docs/spikes/gigstack-pac-spike.md
-// Pendiente #16 cierra cuando este archivo apunte a una implementación
-// real (ej. gigstackClient.js) y pase los tests de integración.
+// Todos los montos que cruzan esta interfaz van en PESOS (no centavos),
+// que es lo que el PAC timbra. La conversión desde sub-unidades se hace
+// en el llamador.
 
-/**
- * @typedef {Object} Organization
- * @property {string} id           ID interno del PAC (no es el RFC).
- * @property {string} rfc          RFC del seller.
- * @property {string} nombre       Razón social.
- * @property {string} regimen      Régimen fiscal CFDI 4.0 (ej. "612").
- * @property {string} cp           Código postal del domicilio fiscal.
- */
-
-/**
- * @typedef {Object} Certificate
- * @property {string} status       "activo" | "expirado" | "inválido".
- * @property {string} rfc          RFC del CSD.
- * @property {string} vigenciaHasta ISO date.
- */
-
-/**
- * @typedef {Object} IngresoCFDI
- * @property {string} uuid         UUID SAT (folio fiscal).
- * @property {string} fechaTimbrado ISO datetime.
- * @property {string} xmlUrl       URL temporal del XML timbrado.
- * @property {string} pdfUrl       URL temporal del PDF.
- * @property {number} totalSubUnits Total del CFDI en centavos.
- */
-
-/**
- * @typedef {Object} RetencionCFDI
- * @property {string} uuid
- * @property {string} fechaTimbrado
- * @property {string} xmlUrl
- * @property {string} pdfUrl
- * @property {string} complemento  "servicios_plataformas_tecnologicas"
- * @property {string} version      "E" (crítico vs "C"/"D").
- */
-
-/**
- * Abstract PAC client. Toda implementación concreta debe cumplir esta
- * firma para poder ser swap-eable.
- */
 class PacClient {
-  // -----------------------------------------------------------------
-  // Organizations (sellers como emisores)
-  // -----------------------------------------------------------------
-
-  /**
-   * Alta programática de un seller como organization en el PAC.
-   * El CSD se sube por separado con uploadCertificate.
-   * @param {Organization} data
-   * @returns {Promise<{ organizationId: string }>}
-   */
-  async createOrganization(data) {
+  // --- Emisores (Negocios con RFC) ---------------------------------
+  /** @returns {Promise<{ id: string, onboardingUrl: string|null, satReady: boolean }>} */
+  async createIssuer(data) {
     throw new Error('not_implemented');
   }
 
-  /**
-   * Sube CSD (certificado + llave privada + password) para que el PAC
-   * timbre a nombre del seller. Idempotente — reemplaza el CSD anterior
-   * si existe y está vigente.
-   * @param {string} organizationId
-   * @param {{ csdCerBase64: string, csdKeyBase64: string, password: string }} csd
-   * @returns {Promise<Certificate>}
-   */
-  async uploadCertificate(organizationId, csd) {
+  /** @returns {Promise<{ id: string, taxId: string|null, satReady: boolean, csdExpiresAt: number|null }>} */
+  async getIssuer(issuerId) {
     throw new Error('not_implemented');
   }
 
-  // -----------------------------------------------------------------
-  // CFDI Ingreso (emite el seller al buyer)
-  // -----------------------------------------------------------------
-
-  /**
-   * @param {string} sellerOrgId
-   * @param {Object} invoice
-   * @returns {Promise<IngresoCFDI>}
-   */
-  async issueIngreso(sellerOrgId, invoice) {
+  /** Link de alta (CSD + manifiesto) alojado por el PAC. @returns {Promise<string>} */
+  async getIssuerOnboardingUrl(issuerId) {
     throw new Error('not_implemented');
   }
 
-  // -----------------------------------------------------------------
-  // CFDI Retenciones (emite Xololo al seller) — Complemento Servicios
-  // Plataformas Tecnológicas Rev E.
-  // -----------------------------------------------------------------
-
-  /**
-   * @param {string} xololoOrgId
-   * @param {Object} retention  payload canónico desde
-   *   src/util/withholdings.js (aggregateForMonthlyCFDI output).
-   * @returns {Promise<RetencionCFDI>}
-   */
-  async issueRetencion(xololoOrgId, retention) {
+  // --- Clientes (receptores) ----------------------------------------
+  async upsertClient({ issuerId, client, matchOn }) {
     throw new Error('not_implemented');
   }
 
-  // -----------------------------------------------------------------
-  // Cancelación + consulta
-  // -----------------------------------------------------------------
-
-  async cancelCFDI(orgId, uuid, motivo) {
+  async validateClient({ issuerId, clientId }) {
     throw new Error('not_implemented');
   }
 
-  async getCFDIStatus(orgId, uuid) {
+  /** Lee una Constancia de Situación Fiscal (PDF) y crea/actualiza el cliente. */
+  async uploadClientCsf({ issuerId, fileBuffer, fileName, clientId }) {
     throw new Error('not_implemented');
   }
 
-  // -----------------------------------------------------------------
-  // Autofactura buyer-driven
-  // -----------------------------------------------------------------
+  // --- Autofactura (recibos) ----------------------------------------
+  async createReceipt(params) {
+    throw new Error('not_implemented');
+  }
 
-  /**
-   * Para marketplaces, el buyer recibe un e-receipt al completar la
-   * orden. Si quiere CFDI formal, usa el portal autofactura del PAC.
-   * Esta función devuelve la URL (o datos para embed) del portal
-   * personalizado con branding del seller.
-   */
-  async getAutofacturaPortalUrl(sellerOrgId, orderId) {
+  async getReceipt({ issuerId, receiptId }) {
+    throw new Error('not_implemented');
+  }
+
+  async cancelReceipt({ issuerId, receiptId }) {
+    throw new Error('not_implemented');
+  }
+
+  // --- CFDI ----------------------------------------------------------
+  async createIncomeInvoice(params) {
+    throw new Error('not_implemented');
+  }
+
+  async createEgressInvoice(params) {
+    throw new Error('not_implemented');
+  }
+
+  async getInvoice({ issuerId, uuid }) {
+    throw new Error('not_implemented');
+  }
+
+  async cancelInvoice({ issuerId, uuid, motive, substitutionUuid }) {
+    throw new Error('not_implemented');
+  }
+
+  /** CFDI de Retenciones e Información de Pagos (clave 26 = plataformas tecnológicas). */
+  async createRetention({ issuerId, payload }) {
     throw new Error('not_implemented');
   }
 }
