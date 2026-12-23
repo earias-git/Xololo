@@ -29,7 +29,9 @@ import { deleteAccount, resetPassword, updateProfile } from './ManageAccountPage
 import css from './ManageAccountPage.module.css';
 import PrivateDetailsForm from './PrivateDetailsForm/PrivateDetailsForm';
 import TaxProfileForm from './TaxProfileForm/TaxProfileForm';
+import BillingSetupPanel from './BillingSetupPanel/BillingSetupPanel';
 import { PERSON_TYPES, buildTaxProfilePayload, getTaxProfile } from '../../util/xololoTaxProfile';
+import { derivePersonTypeFromRegimen } from '../../util/xololoRegimenFiscal';
 import { SELLER_MODES, getSellerMode } from '../../util/xololoSellerMode';
 
 /**
@@ -134,6 +136,20 @@ export const ManageAccountPageComponent = props => {
     });
   };
 
+  // XOLOLO 2026-12-23 — copia al perfil fiscal los datos leídos de la
+  // Constancia (fuente autoritativa del régimen, ADR-010).
+  const handleApplyCsf = csf =>
+    handleTaxProfileSubmit({
+      ...taxProfileInitialValues,
+      sellerMode: null,
+      hasRfc: true,
+      rfc: csf.rfc,
+      razonSocial: csf.razonSocial,
+      regimenFiscal: csf.regimenFiscal,
+      cpFiscal: csf.cpFiscal,
+      personType: derivePersonTypeFromRegimen(csf.regimenFiscal),
+    });
+
   const handleDeleteSubmit = values => {
     // Get password from form, use it to delete the user account
     const { currentPassword } = values;
@@ -218,6 +234,13 @@ export const ManageAccountPageComponent = props => {
                 ready={!!taxProfile.declaredAt}
               />
               <hr className={css.accountPageDivider} />
+              {sellerMode !== SELLER_MODES.CASUAL_RESELLER ? (
+                <BillingSetupPanel
+                  taxProfile={taxProfile}
+                  onApplyCsf={handleApplyCsf}
+                  applyInProgress={updateProfileInProgress}
+                />
+              ) : null}
             </>
           ) : null}
 

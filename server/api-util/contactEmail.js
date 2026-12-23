@@ -313,4 +313,6 @@ module.exports = {
   sendContactOpsNotice,
   sendConsultantAssignedEmail,
   TOPIC_LABELS,
+  resendPost,
+  OPS_INBOX,
 };

@@ -25,6 +25,9 @@ const { S3Client, PutObjectCommand } = require('@aws-sdk/client-s3');
 const { getSdk } = require('../api-util/sdk');
 const { getIntegrationSdk } = require('../api-util/integrationSdk');
 const { findSlot, PERSON_TYPES } = require('../api-util/legalDocSlots');
+const { getPacClient, isPacConfigured } = require('../api-util/billing');
+const { processSellerCsf, toSellerView } = require('../api-util/fiscalOnboarding');
+const { notifyOpsEfos } = require('../api-util/fiscalOpsAlert');
 
 const MAX_SIZE = 10 * 1024 * 1024; // 10 MB — PDFs de actas pueden pesar más que fotos
 const EXT_BY_MIME = {
@@ -183,5 +186,36 @@ module.exports = async (req, res) => {
     // para que quede registrado (mismo trade-off que upload-sos-photo.js).
   }
 
-  return res.status(200).json({ url, slot: slotKey, status: 'pending' });
+  // XOLOLO 2026-12-23 — la Constancia (PDF) también la lee el PAC para
+  // obtener RFC/razón social/régimen/CP y validar contra listas del SAT.
+  // Si falla, el documento ya quedó guardado: el Negocio puede reintentar.
+  let fiscal;
+  if (slotKey === 'constanciaFiscal' && isPacConfigured()) {
+    if (req.file.mimetype !== 'application/pdf') {
+      fiscal = { ok: false, error: 'pdf_required' };
+    } else {
+      try {
+        const isdk = getIntegrationSdk();
+        const { billing, mismatches } = await processSellerCsf({
+          isdk,
+          pac: getPacClient(),
+          userId: sellerId,
+          fileBuffer: req.file.buffer,
+          fileName: req.file.originalname || 'constancia.pdf',
+          notifyOps: notifyOpsEfos,
+        });
+        fiscal = { ok: true, billing: toSellerView(billing), mismatches };
+      } catch (err) {
+        // eslint-disable-next-line no-console
+        console.warn(
+          '[upload-legal-doc] lectura de Constancia en PAC falló',
+          err?.code,
+          err?.message
+        );
+        fiscal = { ok: false, error: 'csf_unreadable' };
+      }
+    }
+  }
+
+  return res.status(200).json({ url, slot: slotKey, status: 'pending', fiscal });
 };

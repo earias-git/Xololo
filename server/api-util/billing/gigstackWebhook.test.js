@@ -127,12 +127,14 @@ describe('POST /api/webhooks/gigstack', () => {
   };
 
   const realNow = Date.now;
+  const registered = { ...gigstackWebhook.HANDLERS };
   beforeEach(() => {
     Date.now = () => NOW * 1000;
     process.env.GIGSTACK_WEBHOOK_SECRET = SECRET;
     gigstackWebhook._resetSeenForTests();
     Object.keys(gigstackWebhook.HANDLERS).forEach(k => delete gigstackWebhook.HANDLERS[k]);
   });
+  afterAll(() => Object.assign(gigstackWebhook.HANDLERS, registered));
   afterEach(() => {
     Date.now = realNow;
     delete process.env.GIGSTACK_WEBHOOK_SECRET;
@@ -187,5 +189,47 @@ describe('POST /api/webhooks/gigstack', () => {
     const r2 = mockRes();
     await gigstackWebhook({ body, headers: signedHeaders(body) }, r2);
     expect(r2.payload.processed).toBe(true);
+  });
+});
+
+describe('POST /api/webhooks/gigstack — modo (livemode)', () => {
+  const mockRes = () => {
+    const res = {};
+    res.status = jest.fn(code => {
+      res.statusCode = code;
+      return res;
+    });
+    res.json = jest.fn(payload => {
+      res.payload = payload;
+      return res;
+    });
+    return res;
+  };
+  const realNow = Date.now;
+  beforeEach(() => {
+    Date.now = () => NOW * 1000;
+    process.env.GIGSTACK_WEBHOOK_SECRET = SECRET;
+    gigstackWebhook._resetSeenForTests();
+  });
+  afterEach(() => {
+    Date.now = realNow;
+    delete process.env.GIGSTACK_WEBHOOK_SECRET;
+    delete process.env.GIGSTACK_LIVEMODE;
+  });
+
+  test('un evento de prueba no se procesa cuando el servidor espera producción', async () => {
+    process.env.GIGSTACK_LIVEMODE = 'true';
+    const handler = jest.fn();
+    gigstackWebhook.HANDLERS['receipt.completed'] = handler;
+    const res = mockRes();
+    await gigstackWebhook({ body, headers: signedHeaders(body) }, res);
+    expect(res.statusCode).toBe(200);
+    expect(res.payload).toMatchObject({ processed: false, ignored: 'livemode' });
+    expect(handler).not.toHaveBeenCalled();
+    delete gigstackWebhook.HANDLERS['receipt.completed'];
+  });
+
+  test('teams.sat.completed está registrado', () => {
+    expect(typeof gigstackWebhook.HANDLERS['teams.sat.completed']).toBe('function');
   });
 });

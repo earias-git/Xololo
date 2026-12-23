@@ -1,20 +1,34 @@
 // XOLOLO 2026-12-23 — Webhook receiver de Gigstack.
 //
 //   POST /api/webhooks/gigstack   (body RAW, firma Webhook-Signature)
-//   200 → { ok: true, processed, type, duplicate? }
+//   200 → { ok: true, processed, type, duplicate?, ignored? }
 //   400 → { error: 'invalid_signature' | 'invalid_json' }
 //   503 → { error: 'webhook_not_configured' }  (falta GIGSTACK_WEBHOOK_SECRET)
 //
 // Gigstack reintenta hasta 16 veces en 408/429/5xx, así que cada handler
 // debe ser idempotente; además descartamos Webhook-Id ya vistos en este
-// proceso. Los handlers por tipo de evento se registran en HANDLERS.
+// proceso.
+//
+// Modo: un webhook puede recibir eventos de prueba y de producción. Solo
+// procesamos los del modo esperado (GIGSTACK_LIVEMODE=true|false; por
+// default, producción en NODE_ENV=production) para que un evento de
+// prueba nunca toque datos reales.
 
+const { getIntegrationSdk } = require('../../api-util/integrationSdk');
 const {
   verifyGigstackSignature,
   parseGigstackEvent,
 } = require('../../api-util/billing/gigstackWebhook');
+const { markIssuerSatReady } = require('../../api-util/fiscalOnboarding');
 
-const HANDLERS = {};
+const HANDLERS = {
+  'teams.sat.completed': event => markIssuerSatReady({ isdk: getIntegrationSdk(), event }),
+};
+
+const expectedLivemode = () =>
+  process.env.GIGSTACK_LIVEMODE
+    ? process.env.GIGSTACK_LIVEMODE === 'true'
+    : process.env.NODE_ENV === 'production';
 
 const SEEN_LIMIT = 1000;
 const seen = new Set();
@@ -43,6 +57,13 @@ const gigstackWebhook = async (req, res) => {
 
   if (seen.has(check.id)) {
     return res.status(200).json({ ok: true, processed: false, duplicate: true, type: event.type });
+  }
+
+  if (event.livemode !== expectedLivemode()) {
+    remember(check.id);
+    return res
+      .status(200)
+      .json({ ok: true, processed: false, ignored: 'livemode', type: event.type });
   }
 
   const handler = HANDLERS[event.type];

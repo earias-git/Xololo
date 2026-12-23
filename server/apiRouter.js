@@ -44,6 +44,7 @@ const generateShippingGuide = require('./api/generate-shipping-guide');
 const uploadSosPhoto = require('./api/upload-sos-photo');
 const uploadLegalDoc = require('./api/upload-legal-doc');
 const sellerLegalDocs = require('./api/seller-legal-docs');
+const sellerBilling = require('./api/seller-billing');
 // XOLOLO 2026-12-07 — Feature "Enviar Presupuesto" PR 1 backbone.
 const quotes = require('./api/quotes');
 // XOLOLO 2026-12-10 — Xololo CRM PR 1: endpoint público /api/contact/submit.
@@ -265,6 +266,12 @@ router.post('/upload-legal-doc', uploadLegalDoc);
 // GET status propio (personType + docs con su status) / POST fija personType.
 router.get('/seller-legal-docs', sellerLegalDocs);
 router.post('/seller-legal-docs', bodyParser.json(), sellerLegalDocs);
+
+// XOLOLO: facturación electrónica del Negocio (PAC Gigstack). La
+// Constancia se procesa al subirla en /upload-legal-doc.
+router.get('/seller-billing', sellerBilling.getStatus);
+router.post('/seller-billing/revalidate', sellerBilling.revalidate);
+router.post('/seller-billing/connect', sellerBilling.connect);
 
 // XOLOLO 2026-12-07 — Enviar Presupuesto (quotes).
 router.post('/quotes/create', bodyParser.json(), quotes.create);
