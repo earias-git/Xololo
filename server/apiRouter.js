@@ -105,6 +105,7 @@ const skydropxWebhook = require('./api/webhooks/skydropx');
 const gigstackWebhook = require('./api/webhooks/gigstack');
 const orderSurvey = require('./api/order-survey');
 const orderInvoice = require('./api/order-invoice');
+const adminOrderInvoice = require('./api/admin-order-invoice');
 const postalCode = require('./api/postal-code');
 const sellerAnalytics = require('./api/seller-analytics');
 const sellerAnalyticsExport = require('./api/seller-analytics-export');
@@ -833,6 +834,21 @@ router.get(
 
 // XOLOLO ADR-013 PR D — Ciclo quincenal de pago a consultores.
 const adminCommissions = require('./api/admin-commissions');
+// XOLOLO: facturación de un pedido para OPS (estado del CFDI y reintento
+// de la nota de crédito). Operador con permiso de contabilidad.
+router.get(
+  '/admin/order-invoice/:txId',
+  limits.ops,
+  adminAuth.requireOperator({ permission: { module: 'accounting', action: 'view' } }),
+  adminOrderInvoice.show
+);
+router.post(
+  '/admin/order-invoice/:txId/credit-note',
+  limits.ops,
+  adminAuth.requireOperator({ permission: { module: 'accounting', action: 'update' } }),
+  adminOrderInvoice.retryCreditNote
+);
+
 router.get(
   '/admin/commissions/cycle',
   adminAuth.requireOperator({ requireMfa: false }),

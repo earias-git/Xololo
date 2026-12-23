@@ -9,8 +9,11 @@
 //   {
 //     status: 'receipt_open' | 'stamped' | 'canceled'
 //           | 'seller_not_ready' | 'not_applicable' | 'out_of_period',
-//     issuerId, receiptId, receiptUrl, validUntil,
-//     invoices: [uuid], stampedAt, needsCreditNote, updatedAt
+//     issuerId, clientId, receiptId, receiptUrl, validUntil,
+//     invoices: [uuid], stampedAt, updatedAt,
+//     needsCreditNote,                 // true mientras falte la nota de crédito
+//     creditNote: { status: 'issued' | 'failed' | 'not_needed',
+//                   uuid, relatedUuid, attempts, error, issuedAt }
 //   }
 //
 // Conceptos del CFDI (decisión a confirmar con el fiscalista):
@@ -214,6 +217,33 @@ const sellerEligibility = provider => {
 
 const FINAL_STATUSES = new Set(['stamped', 'canceled', 'out_of_period']);
 
+// Conceptos del pedido (mismos para el recibo y para la nota de crédito).
+const buildItemsForTx = async ({ isdk, tx, listing, sellerRegimen }) => {
+  const protectedData = tx.attributes?.protectedData || {};
+  const cartItems = protectedData.xololoCart?.items || [];
+  const listingsById = {};
+  await Promise.all(
+    cartItems
+      .filter(c => c.listingId)
+      .map(async c => {
+        try {
+          const r = await isdk.listings.show({ id: c.listingId });
+          listingsById[c.listingId] = r.data.data;
+        } catch (e) {
+          // Anuncio borrado: el concepto sale con IVA 16% por default.
+        }
+      })
+  );
+  return buildReceiptItems({
+    lineItems: tx.attributes?.lineItems,
+    primaryListing: listing,
+    cartItems,
+    listingsById,
+    shippingMode: protectedData.xololoShipping?.mode,
+    sellerRegimen,
+  });
+};
+
 /**
  * Crea (una sola vez) el recibo de autofactura de un pedido pagado.
  * Idempotente: si ya hay recibo devuelve lo guardado.
@@ -235,30 +265,7 @@ const ensureReceiptForTransaction = async ({ isdk, pac, txId, now = new Date() }
     return saveCfdi({ isdk, txId, existing, patch: { status: elig.status } });
   }
 
-  const protectedData = tx.attributes?.protectedData || {};
-  const cartItems = protectedData.xololoCart?.items || [];
-  const listingsById = {};
-  await Promise.all(
-    cartItems
-      .filter(c => c.listingId)
-      .map(async c => {
-        try {
-          const r = await isdk.listings.show({ id: c.listingId });
-          listingsById[c.listingId] = r.data.data;
-        } catch (e) {
-          // Anuncio borrado: el concepto sale con IVA 16% por default.
-        }
-      })
-  );
-
-  const items = buildReceiptItems({
-    lineItems: tx.attributes?.lineItems,
-    primaryListing: listing,
-    cartItems,
-    listingsById,
-    shippingMode: protectedData.xololoShipping?.mode,
-    sellerRegimen: elig.regimen,
-  });
+  const items = await buildItemsForTx({ isdk, tx, listing, sellerRegimen: elig.regimen });
   if (!items.length) return saveCfdi({ isdk, txId, existing, patch: { status: 'not_applicable' } });
 
   const email = customer?.attributes?.email || null;
@@ -296,6 +303,7 @@ const ensureReceiptForTransaction = async ({ isdk, pac, txId, now = new Date() }
     patch: {
       status: 'receipt_open',
       issuerId: elig.issuerId,
+      clientId: client.id,
       receiptId: receipt.id,
       receiptUrl: receipt.shortUrl || receipt.url,
       validUntil: receipt.validUntil || null,
@@ -304,19 +312,118 @@ const ensureReceiptForTransaction = async ({ isdk, pac, txId, now = new Date() }
   });
 };
 
-/** Pedido cancelado: cierra el recibo si nadie facturó; si ya se timbró lo marca para nota de crédito. */
+/**
+ * Nota de crédito (CFDI de egreso, relación 01) por el total del pedido
+ * contra la factura con que se timbró — individual del Cliente o global
+ * del mes. Se prefiere a cancelar la factura porque sirve en cualquier
+ * mes, también para la global, y no requiere aceptación del receptor.
+ * Idempotente: si ya se emitió no vuelve a timbrar.
+ */
+const issueCreditNoteForTransaction = async ({ isdk, pac, txId }) => {
+  const { tx, provider, listing } = await loadTx(isdk, txId);
+  const existing = readCfdi(tx);
+  if (!existing || existing.status !== 'stamped') return { action: 'none' };
+  if (existing.creditNote?.status === 'issued') return { action: 'already_issued' };
+
+  const originalUuid = (existing.invoices || [])[0];
+  const attempts = (existing.creditNote?.attempts || 0) + 1;
+  const fail = async error => {
+    await saveCfdi({
+      isdk,
+      txId,
+      existing,
+      patch: {
+        needsCreditNote: true,
+        creditNote: { status: 'failed', error, attempts, lastAttemptAt: new Date().toISOString() },
+      },
+    });
+    return { action: 'failed', error };
+  };
+  if (!originalUuid) return fail('no_invoice_uuid');
+
+  try {
+    const original = await pac.getInvoice({ issuerId: existing.issuerId, uuid: originalUuid });
+    if (original?.status === 'canceled') {
+      await saveCfdi({
+        isdk,
+        txId,
+        existing,
+        patch: { needsCreditNote: false, creditNote: { status: 'not_needed', reason: 'canceled' } },
+      });
+      return { action: 'not_needed' };
+    }
+    const regimen = provider?.attributes?.profile?.metadata?.xololoBilling?.csf?.regimenFiscal;
+    const items = await buildItemsForTx({ isdk, tx, listing, sellerRegimen: regimen });
+    if (!items.length) return fail('no_items');
+    const egress = await pac.createEgressInvoice({
+      issuerId: existing.issuerId,
+      clientId: original?.client?.id || existing.clientId,
+      items,
+      relatedUuids: [originalUuid],
+      relationship: '01',
+      paymentForm: original?.payment_form || PAYMENT_FORM_INTERMEDIARY,
+      use: original?.global ? 'S01' : 'G02',
+      idempotencyKey: `xololo-tx-${txId}-nc`,
+      metadata: { xololoTxId: txId, xololoKind: 'refund' },
+    });
+    await saveCfdi({
+      isdk,
+      txId,
+      existing,
+      patch: {
+        needsCreditNote: false,
+        creditNote: {
+          status: 'issued',
+          uuid: egress.uuid,
+          relatedUuid: originalUuid,
+          attempts,
+          issuedAt: new Date().toISOString(),
+        },
+      },
+    });
+    return { action: 'credit_note_issued', uuid: egress.uuid };
+  } catch (e) {
+    // eslint-disable-next-line no-console
+    console.warn('[orderReceipts] nota de crédito falló', txId, e?.code, e?.message);
+    return fail(e?.code || 'pac_error');
+  }
+};
+
+/**
+ * Pedido cancelado (reembolso total): cierra el recibo si nadie facturó;
+ * si el Cliente ya facturó (o el recibo entró a la global), emite la
+ * nota de crédito.
+ */
 const handleTransactionCanceled = async ({ isdk, pac, txId }) => {
   const { tx } = await loadTx(isdk, txId);
-  const existing = readCfdi(tx);
+  let existing = readCfdi(tx);
   if (!existing) return { action: 'none' };
+
   if (existing.status === 'receipt_open' && existing.receiptId) {
-    await pac.cancelReceipt({ issuerId: existing.issuerId, receiptId: existing.receiptId });
-    await saveCfdi({ isdk, txId, existing, patch: { status: 'canceled' } });
-    return { action: 'receipt_canceled' };
+    // El webhook de timbrado pudo no haber llegado: confirmamos con el PAC.
+    const receipt = await pac.getReceipt({
+      issuerId: existing.issuerId,
+      receiptId: existing.receiptId,
+    });
+    if (receipt?.status !== 'completed') {
+      await pac.cancelReceipt({ issuerId: existing.issuerId, receiptId: existing.receiptId });
+      await saveCfdi({ isdk, txId, existing, patch: { status: 'canceled' } });
+      return { action: 'receipt_canceled' };
+    }
+    existing = await saveCfdi({
+      isdk,
+      txId,
+      existing,
+      patch: {
+        status: 'stamped',
+        invoices: receipt.invoices || [],
+        stampedAt: new Date().toISOString(),
+      },
+    });
   }
-  if (existing.status === 'stamped' && !existing.needsCreditNote) {
-    await saveCfdi({ isdk, txId, existing, patch: { needsCreditNote: true } });
-    return { action: 'needs_credit_note' };
+
+  if (existing.status === 'stamped') {
+    return issueCreditNoteForTransaction({ isdk, pac, txId });
   }
   return { action: 'none' };
 };
@@ -353,6 +460,7 @@ const toParticipantView = cfdi =>
         validUntil: cfdi.validUntil || null,
         invoices: cfdi.invoices || [],
         needsCreditNote: !!cfdi.needsCreditNote,
+        creditNoteIssued: cfdi.creditNote?.status === 'issued',
       }
     : null;
 
@@ -365,6 +473,7 @@ module.exports = {
   buildReceiptItems,
   ensureReceiptForTransaction,
   handleTransactionCanceled,
+  issueCreditNoteForTransaction,
   markReceiptStamped,
   toParticipantView,
 };

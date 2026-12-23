@@ -7,6 +7,7 @@ const {
   buildReceiptItems,
   ensureReceiptForTransaction,
   handleTransactionCanceled,
+  issueCreditNoteForTransaction,
   markReceiptStamped,
 } = require('./orderReceipts');
 const { GigstackError } = require('./billing');
@@ -220,6 +221,15 @@ const makePac = (overrides = {}) => ({
     validUntil: 1798700000000,
   })),
   cancelReceipt: jest.fn(async () => ({})),
+  getReceipt: jest.fn(async () => ({ id: 'rec_1', status: 'pending', invoices: [] })),
+  getInvoice: jest.fn(async () => ({
+    uuid: 'UUID-1',
+    status: 'valid',
+    client: { id: 'client_fiscal' },
+    payment_form: '31',
+    global: null,
+  })),
+  createEgressInvoice: jest.fn(async () => ({ uuid: 'NC-1', status: 'valid' })),
   ...overrides,
 });
 
@@ -329,11 +339,100 @@ describe('cancelaciones y timbrado', () => {
     expect(isdk.state.metadata.xololoCfdi.status).toBe('canceled');
   });
 
-  test('pedido cancelado ya facturado → marca nota de crédito', async () => {
-    const isdk = makeIsdk({ cfdi: { status: 'stamped', receiptId: 'rec_1' } });
-    const r = await handleTransactionCanceled({ isdk, pac: makePac(), txId: TX_ID });
-    expect(r.action).toBe('needs_credit_note');
-    expect(isdk.state.metadata.xololoCfdi.needsCreditNote).toBe(true);
+  const stamped = {
+    status: 'stamped',
+    receiptId: 'rec_1',
+    issuerId: 'team_neg1',
+    clientId: 'client_buyer',
+    invoices: ['UUID-1'],
+  };
+
+  test('pedido cancelado ya facturado → nota de crédito al mismo receptor, relación 01', async () => {
+    const isdk = makeIsdk({ cfdi: stamped, lastTransition: 'transition/cancel' });
+    const pac = makePac();
+    const r = await handleTransactionCanceled({ isdk, pac, txId: TX_ID });
+    expect(r).toEqual({ action: 'credit_note_issued', uuid: 'NC-1' });
+    expect(pac.createEgressInvoice).toHaveBeenCalledWith(
+      expect.objectContaining({
+        issuerId: 'team_neg1',
+        clientId: 'client_fiscal',
+        relatedUuids: ['UUID-1'],
+        relationship: '01',
+        paymentForm: '31',
+        use: 'G02',
+        idempotencyKey: `xololo-tx-${TX_ID}-nc`,
+        items: [expect.objectContaining({ description: 'Jarrón', unitPrice: 232 })],
+      })
+    );
+    expect(isdk.state.metadata.xololoCfdi).toMatchObject({
+      needsCreditNote: false,
+      creditNote: { status: 'issued', uuid: 'NC-1', relatedUuid: 'UUID-1', attempts: 1 },
+    });
+  });
+
+  test('factura global → nota de crédito con uso S01', async () => {
+    const isdk = makeIsdk({ cfdi: stamped });
+    const pac = makePac({
+      getInvoice: jest.fn(async () => ({
+        uuid: 'UUID-1',
+        status: 'valid',
+        client: { id: 'client_publico' },
+        payment_form: '31',
+        global: { periodicity: 'month' },
+      })),
+    });
+    await handleTransactionCanceled({ isdk, pac, txId: TX_ID });
+    expect(pac.createEgressInvoice.mock.calls[0][0]).toMatchObject({
+      clientId: 'client_publico',
+      use: 'S01',
+    });
+  });
+
+  test('la factura original ya estaba cancelada → no se emite nota', async () => {
+    const isdk = makeIsdk({ cfdi: stamped });
+    const pac = makePac({ getInvoice: jest.fn(async () => ({ status: 'canceled' })) });
+    const r = await handleTransactionCanceled({ isdk, pac, txId: TX_ID });
+    expect(r.action).toBe('not_needed');
+    expect(pac.createEgressInvoice).not.toHaveBeenCalled();
+  });
+
+  test('si el PAC falla queda pendiente para reintento de OPS', async () => {
+    const isdk = makeIsdk({ cfdi: stamped });
+    const pac = makePac({
+      createEgressInvoice: jest.fn(async () => {
+        throw new GigstackError({ status: 500, code: 'cfdi_service_error' });
+      }),
+    });
+    const r = await handleTransactionCanceled({ isdk, pac, txId: TX_ID });
+    expect(r).toEqual({ action: 'failed', error: 'cfdi_service_error' });
+    expect(isdk.state.metadata.xololoCfdi).toMatchObject({
+      needsCreditNote: true,
+      creditNote: { status: 'failed', attempts: 1 },
+    });
+  });
+
+  test('nota ya emitida → no vuelve a timbrar', async () => {
+    const isdk = makeIsdk({ cfdi: { ...stamped, creditNote: { status: 'issued', uuid: 'NC-1' } } });
+    const pac = makePac();
+    const r = await issueCreditNoteForTransaction({ isdk, pac, txId: TX_ID });
+    expect(r.action).toBe('already_issued');
+    expect(pac.createEgressInvoice).not.toHaveBeenCalled();
+  });
+
+  test('recibo que el Cliente ya timbró sin que llegara el webhook → se trata como facturado', async () => {
+    const isdk = makeIsdk({
+      cfdi: { status: 'receipt_open', receiptId: 'rec_1', issuerId: 'team_neg1' },
+    });
+    const pac = makePac({
+      getReceipt: jest.fn(async () => ({ id: 'rec_1', status: 'completed', invoices: ['UUID-1'] })),
+    });
+    const r = await handleTransactionCanceled({ isdk, pac, txId: TX_ID });
+    expect(pac.cancelReceipt).not.toHaveBeenCalled();
+    expect(r.action).toBe('credit_note_issued');
+    expect(isdk.state.metadata.xololoCfdi).toMatchObject({
+      status: 'stamped',
+      invoices: ['UUID-1'],
+    });
   });
 
   test('webhook receipt.completed guarda los UUID', async () => {

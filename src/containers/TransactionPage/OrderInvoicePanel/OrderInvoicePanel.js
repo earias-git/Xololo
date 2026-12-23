@@ -86,6 +86,12 @@ const OrderInvoicePanel = ({ transaction }) => {
             Ver o descargar tu factura ↗
           </a>
         ) : null}
+        {cfdi.creditNoteIssued || cfdi.creditNote?.status === 'issued' ? (
+          <p className={css.hint}>
+            Por la devolución de este pedido, el Negocio emitió una nota de crédito que anula el
+            importe de tu factura.
+          </p>
+        ) : null}
       </>
     );
   } else if (status === 'seller_not_ready') {
