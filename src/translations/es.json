@@ -770,6 +770,8 @@
   "OrderBreakdown.commission": "{role, select, customer {Serv. Administrativos {marketplaceName}} provider {Serv. Administrativos {marketplaceName}} other {}}",
   "OrderBreakdown.commissionFeeNote": "* Cargo por servicios administrativos de la plataforma.",
   "OrderBreakdown.xololoServiceFee": "Motor de Cobro",
+  "OrderBreakdown.xololoIsrWithholding": "Retención ISR (plataforma)",
+  "OrderBreakdown.xololoIvaWithholding": "Retención IVA (plataforma)",
   "OrderBreakdown.pickupFee": "Recolección",
   "OrderBreakdown.providerTotalDefault": "Recibirás",
   "OrderBreakdown.providerTotalReceived": "Has recibido",

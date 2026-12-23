@@ -41,4 +41,38 @@ const notifyOpsEfos = async ({ userId, rfc, validation }) => {
   return resendPost({ to: OPS_INBOX, subject, html, bodyText, actor: 'seller' });
 };
 
-module.exports = { notifyOpsEfos };
+/**
+ * CFDI de Retenciones que no salió: Negocio sin Constancia válida
+ * (receptor) o pedido sin foto del cálculo. Se reintenta cada corrida.
+ */
+const notifyOpsRetentions = async ({ blocked = [], missingSnapshot = [] }) => {
+  const subject = `CFDI de Retenciones pendientes: ${blocked.length} Negocios, ${missingSnapshot.length} pedidos`;
+  const rows = blocked
+    .map(
+      b =>
+        `<tr><td style="padding:4px 10px">${esc(b.sellerId)}</td><td style="padding:4px 10px">${esc(
+          b.monthKey
+        )}</td></tr>`
+    )
+    .join('');
+  const html = `
+<p><strong>Hay retenciones hechas sin CFDI de Retenciones.</strong> El SAT lo pide a más tardar el día 5 del mes siguiente.</p>
+${
+  blocked.length
+    ? `<p>Negocios sin Constancia de Situación Fiscal válida (no hay receptor):</p>
+<table style="border-collapse:collapse;font-size:14px"><tr><th style="padding:4px 10px;text-align:left">Usuario</th><th style="padding:4px 10px;text-align:left">Mes</th></tr>${rows}</table>`
+    : ''
+}
+${
+  missingSnapshot.length
+    ? `<p>Pedidos con retención pero sin foto del cálculo: ${esc(missingSnapshot.join(', '))}</p>`
+    : ''
+}
+<p style="margin-top:14px">Revisar en <a href="${ROOT_URL()}/ops/users">${ROOT_URL()}/ops/users</a>.</p>`;
+  const bodyText = `Retenciones sin CFDI. Negocios sin receptor: ${blocked
+    .map(b => `${b.sellerId} (${b.monthKey})`)
+    .join(', ') || '—'}. Pedidos sin foto: ${missingSnapshot.join(', ') || '—'}.`;
+  return resendPost({ to: OPS_INBOX, subject, html, bodyText, actor: 'seller' });
+};
+
+module.exports = { notifyOpsEfos, notifyOpsRetentions };

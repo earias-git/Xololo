@@ -123,6 +123,34 @@ Para zona fronteriza, mismo producto a $1,080 (base $1,000 + 8% IVA):
 |---|---|---|---|
 | PF RESICO con RFC + FRONTERA | $25 (2.5%) | $40 (4% de $1,000) | ≈ $955 |
 
+## Implementación en servidor (2026-12-23)
+
+Sin cambio de tasas. El servidor usa el mismo motor que la vista previa
+(`src/util/xololoPayout.js#computePayoutBreakdown`), así el depósito
+descuenta exactamente lo que el Negocio ve.
+
+- `server/api-util/withholdingLineItems.js`: al crear el pedido
+  (`initiate-privileged`, y `transition-privileged` cuando recalcula
+  partidas) agrega `line-item/xololo-isr-withholding` y
+  `line-item/xololo-iva-withholding`, negativas y solo del provider.
+  Sharetribe deposita el `payoutTotal` al pasar a recibido (código,
+  paquetería, encuesta o afirmativa ficta a las 48 h), ya neto. Foto del
+  cálculo en `metadata.xololoWithholding`. Espejo de
+  `getEffectivePersonType` (ADR-010) con prueba de paridad.
+- Base: conceptos que el Negocio factura al Cliente (productos, envío,
+  seguro, recolección, menos descuento), sin IVA. Los cargos de Xololo
+  (3.6% + IVA, $14 + IVA, comisión) no reducen la base.
+- `server/api-util/xololoRetentions.js` + job `xololo-retention-cfdi`:
+  días 1 a 5 de cada mes, un CFDI de Retenciones (clave 26, complemento
+  plataformas) por Negocio y mes del depósito, emitido por Xololo. Solo
+  declara lo que salió de las partidas. Sin Constancia válida → aviso a
+  OPS y reintento.
+- Interruptores por entorno: `XOLOLO_APPLY_WITHHOLDINGS` y
+  `XOLOLO_WITHHOLD_IVA_FROM_PM`, ambos apagados. Encender el primero
+  solo con la inscripción SAT; el segundo solo con opinión fiscalista.
+- Pendiente fiscalista: envío en la base, base del IVA retenido en el
+  CFDI (base gravada sin IVA), forma de pago 04, comisión sin IVA.
+
 ## Referencias
 
 - [LIVA (vigente)](http://www.diputados.gob.mx/LeyesBiblio/pdf/LIVA.pdf)

@@ -410,6 +410,10 @@ export const LINE_ITEM_PICKUP_FEE = 'line-item/pickup-fee';
 // XOLOLO: cargo fijo de $14 + IVA por transacción (a.3 del modelo de
 // negocio) — ver server/api-util/xololoFees.js.
 export const LINE_ITEM_XOLOLO_SERVICE_FEE = 'line-item/xololo-service-fee';
+// XOLOLO 2026-12-23 — retención ISR/IVA de plataforma (ADR-011), solo
+// en el lado del Negocio; se descuenta del depósito.
+export const LINE_ITEM_XOLOLO_ISR_WITHHOLDING = 'line-item/xololo-isr-withholding';
+export const LINE_ITEM_XOLOLO_IVA_WITHHOLDING = 'line-item/xololo-iva-withholding';
 
 export const LINE_ITEMS = [
   LINE_ITEM_NIGHT,
@@ -424,6 +428,8 @@ export const LINE_ITEMS = [
   LINE_ITEM_SHIPPING_FEE,
   LINE_ITEM_PICKUP_FEE,
   LINE_ITEM_XOLOLO_SERVICE_FEE,
+  LINE_ITEM_XOLOLO_ISR_WITHHOLDING,
+  LINE_ITEM_XOLOLO_IVA_WITHHOLDING,
 ];
 export const LISTING_UNIT_TYPES = [
   LINE_ITEM_NIGHT,

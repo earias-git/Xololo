@@ -466,6 +466,14 @@ const server = app.listen(PORT, () => {
     } catch (e) {
       console.error('[xololo] xololo-fee-invoices job failed to start:', e.message); // eslint-disable-line no-console
     }
+    // XOLOLO 2026-12-23 — CFDI de Retenciones mensual (ADR-011).
+    try {
+      // eslint-disable-next-line global-require
+      const xololoRetentionCfdi = require('./jobs/xololo-retention-cfdi');
+      xololoRetentionCfdi.start();
+    } catch (e) {
+      console.error('[xololo] xololo-retention-cfdi job failed to start:', e.message); // eslint-disable-line no-console
+    }
 
     // XOLOLO 2026-12-15 — PR 16c: digest semanal al consultor (lunes 8am CDMX).
     // Gated por env CONSULTANT_WEEKLY_DIGEST_ENABLED=true dentro del job.

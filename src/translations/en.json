@@ -770,6 +770,8 @@
   "OrderBreakdown.commission": "{role, select, customer {{marketplaceName} fee *} provider {Payment processing fee *} other {}}",
   "OrderBreakdown.commissionFeeNote": "* No sales commission — this covers processing your card payment.",
   "OrderBreakdown.xololoServiceFee": "Xololo service fee",
+  "OrderBreakdown.xololoIsrWithholding": "ISR withholding (platform)",
+  "OrderBreakdown.xololoIvaWithholding": "VAT withholding (platform)",
   "OrderBreakdown.pickupFee": "Pickup",
   "OrderBreakdown.providerTotalDefault": "You'll earn",
   "OrderBreakdown.providerTotalReceived": "You earned",

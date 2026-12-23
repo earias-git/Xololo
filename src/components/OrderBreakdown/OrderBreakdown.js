@@ -30,6 +30,7 @@ import LineItemCustomerCommissionRefundMaybe from './LineItemCustomerCommissionR
 import LineItemProviderCommissionMaybe from './LineItemProviderCommissionMaybe';
 import LineItemProviderCommissionRefundMaybe from './LineItemProviderCommissionRefundMaybe';
 import LineItemXololoServiceFeeMaybe from './LineItemXololoServiceFeeMaybe';
+import LineItemXololoWithholdingsMaybe from './LineItemXololoWithholdingsMaybe';
 import LineItemRefundMaybe from './LineItemRefundMaybe';
 import LineItemTotalPrice from './LineItemTotalPrice';
 import LineItemUnknownItemsMaybe from './LineItemUnknownItemsMaybe';
@@ -170,6 +171,7 @@ export const OrderBreakdownComponent = props => {
         intl={intl}
       />
       <LineItemXololoServiceFeeMaybe lineItems={lineItems} isProvider={isProvider} intl={intl} />
+      <LineItemXololoWithholdingsMaybe lineItems={lineItems} isProvider={isProvider} intl={intl} />
 
       <LineItemTotalPrice transaction={transaction} isProvider={isProvider} intl={intl} />
 

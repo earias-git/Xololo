@@ -20,6 +20,11 @@ const { sendShippingCoordinationMessage } = require('../api-util/shippingCoordin
 const { getIntegrationSdk } = require('../api-util/integrationSdk');
 const { getPacClient, isPacConfigured } = require('../api-util/billing');
 const { ensureReceiptForTransaction } = require('../api-util/orderReceipts');
+const {
+  isWithholdingEnabled,
+  appendWithholdingLineItems,
+  saveWithholdingSnapshot,
+} = require('../api-util/withholdingLineItems');
 
 const { Money } = sharetribeSdk.types;
 
@@ -140,6 +145,8 @@ module.exports = (req, res) => {
   const transitionName = bodyParams.transition;
   let lineItems = null;
   let metadataMaybe = {};
+  // XOLOLO 2026-12-23 — foto de la retención ISR/IVA (ADR-011).
+  let withholdingSnapshot = null;
 
   Promise.all([transactionPromise(sdk, bodyParams?.id), fetchCommission(sdk)])
     .then(responses => {
@@ -173,7 +180,21 @@ module.exports = (req, res) => {
 
       metadataMaybe = getUpdatedMetadata(orderData, transitionName, existingMetadata);
 
-      return getTrustedSdk(req);
+      // XOLOLO 2026-12-23 — retención ISR/IVA al recalcular partidas
+      // (pago tras consulta / ofertas). Apagado hasta el registro SAT.
+      if (isSpeculative || !isWithholdingEnabled()) {
+        return getTrustedSdk(req);
+      }
+      return appendWithholdingLineItems({
+        isdk: getIntegrationSdk(),
+        lineItems,
+        listing,
+        currency,
+      }).then(result => {
+        lineItems = result.lineItems;
+        withholdingSnapshot = result.snapshot;
+        return getTrustedSdk(req);
+      });
     })
     .then(trustedSdk => {
       // Pass role based params to make sure that protectedData only contains protected data
@@ -200,6 +221,13 @@ module.exports = (req, res) => {
         return trustedSdk.transactions.transitionSpeculative(body, queryParams);
       }
       return trustedSdk.transactions.transition(body, queryParams).then(apiResponse => {
+        if (withholdingSnapshot) {
+          saveWithholdingSnapshot({
+            isdk: getIntegrationSdk(),
+            txId: apiResponse?.data?.data?.id,
+            snapshot: withholdingSnapshot,
+          });
+        }
         // XOLOLO: al confirmar pago (orden concretada) disparamos un
         // mensaje automático al chat para coordinar entrega/recolección
         // en los métodos que lo requieren (pickup/localDelivery/freight).

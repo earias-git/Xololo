@@ -27,6 +27,12 @@ const buildDeliveryCodeShape = () => ({
   blockedAt: null,
 });
 const { isIntentionToMakeOffer } = require('../api-util/negotiation');
+const { getIntegrationSdk } = require('../api-util/integrationSdk');
+const {
+  isWithholdingEnabled,
+  appendWithholdingLineItems,
+  saveWithholdingSnapshot,
+} = require('../api-util/withholdingLineItems');
 const {
   getSdk,
   getTrustedSdk,
@@ -349,6 +355,8 @@ module.exports = (req, res) => {
   let xololoCart = null;
   // XOLOLO 2026-12-08 — snapshot del quote aceptado (si aplica)
   let xololoQuoteSnapshot = null;
+  // XOLOLO 2026-12-23 — foto de la retención ISR/IVA (ADR-011).
+  let withholdingSnapshot = null;
 
   const primaryListingId = bodyParams?.params?.listingId;
   const additionalCartRaw = sanitizeAdditionalCartItems(orderData, primaryListingId);
@@ -365,9 +373,7 @@ module.exports = (req, res) => {
     // XOLOLO task #42: necesitamos el currentUser para el gate de
     // suspensión del buyer. publicData.xololoSuspended es visible al
     // propio user vía el SDK normal.
-    sdk.currentUser
-      .show({ 'fields.user': ['profile.publicData'] })
-      .catch(() => null),
+    sdk.currentUser.show({ 'fields.user': ['profile.publicData'] }).catch(() => null),
     quoteToken ? getQuoteByToken(quoteToken).catch(() => null) : Promise.resolve(null),
   ])
     .then(responses => {
@@ -452,10 +458,8 @@ module.exports = (req, res) => {
         const q = maybeExpire(quoteFromR2);
         const buyerIdNow = currentUser?.id?.uuid || null;
         const sellerOk = q.sellerId === primaryAuthorId;
-        const statusOk =
-          q.status !== 'revoked' && q.status !== 'expired';
-        const buyerOk =
-          !q.acceptedBy || !buyerIdNow || q.acceptedBy === buyerIdNow;
+        const statusOk = q.status !== 'revoked' && q.status !== 'expired';
+        const buyerOk = !q.acceptedBy || !buyerIdNow || q.acceptedBy === buyerIdNow;
         if (sellerOk && statusOk && buyerOk) {
           // Construye listingsById del cart primario + adicionales.
           const listingsById = { [listing.id.uuid]: listing };
@@ -508,8 +512,7 @@ module.exports = (req, res) => {
       // XOLOLO Nov 2026: pasar authorPublicData para que lineItems
       // sepa si el seller es casual_reseller y aplicar la comisión
       // escalonada 6/4/2 encima del cargo administrativo plano.
-      const authorPublicDataForFees =
-        authorEntity?.attributes?.profile?.publicData || null;
+      const authorPublicDataForFees = authorEntity?.attributes?.profile?.publicData || null;
 
       lineItems = transactionLineItems(
         listing,
@@ -550,12 +553,9 @@ module.exports = (req, res) => {
                   // re-consultar los listings (que pueden haberse despublicado
                   // o cambiado de dimensiones entre initiate y fulfillment).
                   weightGrams: skV2.weightGrams ?? pd.weightGrams ?? null,
-                  dimensionLengthCm:
-                    skV2.dimensionLengthCm ?? pd.dimensionLengthCm ?? null,
-                  dimensionWidthCm:
-                    skV2.dimensionWidthCm ?? pd.dimensionWidthCm ?? null,
-                  dimensionHeightCm:
-                    skV2.dimensionHeightCm ?? pd.dimensionHeightCm ?? null,
+                  dimensionLengthCm: skV2.dimensionLengthCm ?? pd.dimensionLengthCm ?? null,
+                  dimensionWidthCm: skV2.dimensionWidthCm ?? pd.dimensionWidthCm ?? null,
+                  dimensionHeightCm: skV2.dimensionHeightCm ?? pd.dimensionHeightCm ?? null,
                   itemsPerBox: skV2.itemsPerBox ?? null,
                   boxWeightGrams: skV2.boxWeightGrams ?? 0,
                 };
@@ -563,7 +563,24 @@ module.exports = (req, res) => {
             }
           : null;
 
-      return getTrustedSdk(req);
+      // XOLOLO 2026-12-23 — retención ISR/IVA de plataforma (ADR-011):
+      // partidas negativas solo para el Negocio, descontadas del depósito.
+      // Apagado hasta el registro ante el SAT; la cotización (speculative)
+      // solo la ve el Cliente, así que no consulta al Negocio.
+      if (isSpeculative || !isWithholdingEnabled()) {
+        return getTrustedSdk(req);
+      }
+      return appendWithholdingLineItems({
+        isdk: getIntegrationSdk(),
+        lineItems,
+        listing,
+        additionalListings,
+        currency,
+      }).then(result => {
+        lineItems = result.lineItems;
+        withholdingSnapshot = result.snapshot;
+        return getTrustedSdk(req);
+      });
     })
     .then(trustedSdk => {
       const { params } = bodyParams;
@@ -592,7 +609,16 @@ module.exports = (req, res) => {
       if (isSpeculative) {
         return trustedSdk.transactions.initiateSpeculative(body, queryParams);
       }
-      return trustedSdk.transactions.initiate(body, queryParams);
+      return trustedSdk.transactions.initiate(body, queryParams).then(apiResponse => {
+        if (withholdingSnapshot) {
+          saveWithholdingSnapshot({
+            isdk: getIntegrationSdk(),
+            txId: apiResponse?.data?.data?.id,
+            snapshot: withholdingSnapshot,
+          });
+        }
+        return apiResponse;
+      });
     })
     .then(apiResponse => {
       const { status, statusText, data } = apiResponse;
